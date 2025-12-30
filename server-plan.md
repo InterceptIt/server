@@ -801,11 +801,11 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 #### Week 3-4: Basic Querying & Real-Time
 
 **Backend Deliverables:**
-- [ ] Query API: `GET /traces` with filters
-- [ ] Trace detail API: `GET /traces/{id}` with nested spans
+- [x] Query API: `GET /traces` with filters ✅
+- [x] Trace detail API: `GET /traces/{id}` with nested spans ✅
 - [ ] SSE endpoint: `GET /traces/stream`
-- [ ] Pagination (limit 100, offset-based)
-- [ ] Basic search by trace name
+- [x] Pagination (limit 100, offset-based) ✅
+- [x] Basic search by trace name ✅
 
 **Success Criteria:**
 - ✅ Send trace via API, appears in database

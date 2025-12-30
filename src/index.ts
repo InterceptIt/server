@@ -7,6 +7,7 @@ import { httpLogger, logger } from './lib/logger.js';
 import { healthRouter } from './routes/health.js';
 import { traceRouter } from './routes/traces.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
+import { authMiddleware } from './middleware/auth.js';
 import { startBufferService, stopBufferService } from './services/index.js';
 import { closeClickHouse } from './db/clickhouse.js';
 
@@ -34,6 +35,9 @@ function createApp() {
 
   // Request logging
   app.use(httpLogger);
+
+  // Authentication middleware
+  app.use(authMiddleware);
 
   // API Routes
   app.use('/api/v1', healthRouter);

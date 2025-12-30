@@ -784,7 +784,7 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 - [x] In-memory buffer with Node.js queue (p-queue or custom) ✅
 - [x] Background worker for batch writes (5-second or 100-trace flush) ✅
 - [x] Health check endpoint (`GET /health`) ✅
-- [ ] API key authentication middleware
+- [x] API key authentication middleware ✅
 
 **DevOps Deliverables:**
 - [x] Docker Compose setup (API + ClickHouse + MinIO) ✅

@@ -8,12 +8,10 @@ import {
 import { CreateSpanSchema, UpdateSpanSchema } from '../domain/span.js';
 import { CreateEventSchema } from '../domain/event.js';
 import { ApiError } from '../middleware/error.js';
+import { getProjectId } from '../middleware/auth.js';
 import { logger } from '../lib/logger.js';
 
 export const traceRouter = Router();
-
-// TODO: Get project_id from auth middleware
-const DEFAULT_PROJECT_ID = '00000000-0000-0000-0000-000000000001';
 
 /**
  * POST /api/v1/traces
@@ -27,7 +25,8 @@ traceRouter.post('/traces', async (req: Request, res: Response, next: NextFuncti
       throw ApiError.badRequest('Invalid request body', parseResult.error.format());
     }
 
-    const traceService = new TraceService(DEFAULT_PROJECT_ID);
+    const projectId = getProjectId(req);
+    const traceService = new TraceService(projectId);
     const trace = await traceService.create(parseResult.data);
 
     logger.info({ traceId: trace.trace_id }, 'Trace created');
@@ -53,7 +52,8 @@ traceRouter.get('/traces', async (req: Request, res: Response, next: NextFunctio
       throw ApiError.badRequest('Invalid query parameters', parseResult.error.format());
     }
 
-    const traceService = new TraceService(DEFAULT_PROJECT_ID);
+    const projectId = getProjectId(req);
+    const traceService = new TraceService(projectId);
     const { traces, total } = await traceService.list(parseResult.data);
 
     res.json({
@@ -79,7 +79,8 @@ traceRouter.get('/traces/:traceId', async (req: Request, res: Response, next: Ne
   try {
     const { traceId } = req.params;
     
-    const traceService = new TraceService(DEFAULT_PROJECT_ID);
+    const projectId = getProjectId(req);
+    const traceService = new TraceService(projectId);
     const spanService = new SpanService();
 
     const trace = await traceService.getById(traceId!);
@@ -117,7 +118,8 @@ traceRouter.patch('/traces/:traceId', async (req: Request, res: Response, next: 
       throw ApiError.badRequest('Invalid request body', parseResult.error.format());
     }
 
-    const traceService = new TraceService(DEFAULT_PROJECT_ID);
+    const projectId = getProjectId(req);
+    const traceService = new TraceService(projectId);
     
     // Check if trace exists
     const existing = await traceService.getById(traceId!);
@@ -155,7 +157,8 @@ traceRouter.post('/traces/:traceId/spans', async (req: Request, res: Response, n
       throw ApiError.badRequest('Invalid request body', parseResult.error.format());
     }
 
-    const traceService = new TraceService(DEFAULT_PROJECT_ID);
+    const projectId = getProjectId(req);
+    const traceService = new TraceService(projectId);
     const spanService = new SpanService();
 
     // Check if trace exists
@@ -209,7 +212,8 @@ traceRouter.patch('/spans/:spanId', async (req: Request, res: Response, next: Ne
       throw ApiError.badRequest('Invalid request body', parseResult.error.format());
     }
 
-    const traceService = new TraceService(DEFAULT_PROJECT_ID);
+    const projectId = getProjectId(req);
+    const traceService = new TraceService(projectId);
     const spanService = new SpanService();
 
     // Check if span exists

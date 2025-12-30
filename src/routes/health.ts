@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { checkClickHouseHealth } from '../db/clickhouse.js';
+import { getBufferService } from '../services/index.js';
 
 export const healthRouter = Router();
 
@@ -21,10 +22,13 @@ healthRouter.get('/health', (_req, res) => {
  */
 healthRouter.get('/ready', async (_req, res) => {
   const dbHealthy = await checkClickHouseHealth();
+  const bufferService = getBufferService();
+  const bufferHealthy = bufferService.isHealthy();
   
   const checks = {
     server: true,
     database: dbHealthy,
+    buffer: bufferHealthy,
   };
 
   const isReady = Object.values(checks).every(Boolean);
@@ -33,5 +37,19 @@ healthRouter.get('/ready', async (_req, res) => {
     status: isReady ? 'ready' : 'not_ready',
     timestamp: new Date().toISOString(),
     checks,
+  });
+});
+
+/**
+ * GET /api/v1/stats
+ * Server statistics (buffer, metrics)
+ */
+healthRouter.get('/stats', (_req, res) => {
+  const bufferService = getBufferService();
+  const bufferStats = bufferService.getStats();
+
+  res.json({
+    timestamp: new Date().toISOString(),
+    buffer: bufferStats,
   });
 });

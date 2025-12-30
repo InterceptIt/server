@@ -7,6 +7,8 @@ import { httpLogger, logger } from './lib/logger.js';
 import { healthRouter } from './routes/health.js';
 import { traceRouter } from './routes/traces.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
+import { startBufferService, stopBufferService } from './services/index.js';
+import { closeClickHouse } from './db/clickhouse.js';
 
 /**
  * Create and configure Express application
@@ -48,6 +50,10 @@ function createApp() {
  * Start the server
  */
 async function start() {
+  // Start buffer service for batch writes
+  const bufferService = startBufferService();
+  logger.info('📦 Buffer service started');
+
   const app = createApp();
 
   const server = app.listen(config.port, config.host, () => {
@@ -59,9 +65,25 @@ async function start() {
   const shutdown = async (signal: string) => {
     logger.info(`Received ${signal}, shutting down gracefully...`);
     
-    server.close(() => {
+    // Stop accepting new connections
+    server.close(async () => {
       logger.info('HTTP server closed');
-      process.exit(0);
+
+      try {
+        // Flush remaining buffer items
+        logger.info('Flushing buffer...');
+        await stopBufferService();
+        logger.info('Buffer service stopped');
+
+        // Close database connection
+        await closeClickHouse();
+        logger.info('Database connection closed');
+
+        process.exit(0);
+      } catch (err) {
+        logger.error({ err }, 'Error during shutdown');
+        process.exit(1);
+      }
     });
 
     // Force close after 30 seconds
@@ -73,6 +95,16 @@ async function start() {
 
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
+
+  // Handle uncaught errors
+  process.on('uncaughtException', (err) => {
+    logger.error({ err }, 'Uncaught exception');
+    shutdown('uncaughtException');
+  });
+
+  process.on('unhandledRejection', (reason) => {
+    logger.error({ reason }, 'Unhandled rejection');
+  });
 }
 
 start().catch((err) => {

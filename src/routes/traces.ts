@@ -1,51 +1,262 @@
-import { Router } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
+import { TraceService, SpanService } from '../services/index.js';
+import { 
+  CreateTraceSchema, 
+  UpdateTraceSchema,
+  TraceQuerySchema,
+} from '../domain/trace.js';
+import { CreateSpanSchema, UpdateSpanSchema } from '../domain/span.js';
+import { CreateEventSchema } from '../domain/event.js';
+import { ApiError } from '../middleware/error.js';
+import { logger } from '../lib/logger.js';
 
 export const traceRouter = Router();
+
+// TODO: Get project_id from auth middleware
+const DEFAULT_PROJECT_ID = '00000000-0000-0000-0000-000000000001';
 
 /**
  * POST /api/v1/traces
  * Create a new trace
- * TODO: Implement in next phase
  */
-traceRouter.post('/traces', (_req, res) => {
-  res.status(501).json({
-    error: 'NOT_IMPLEMENTED',
-    message: 'Trace creation will be implemented in the next phase',
-  });
+traceRouter.post('/traces', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parseResult = CreateTraceSchema.safeParse(req.body);
+    
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid request body', parseResult.error.format());
+    }
+
+    const traceService = new TraceService(DEFAULT_PROJECT_ID);
+    const trace = await traceService.create(parseResult.data);
+
+    logger.info({ traceId: trace.trace_id }, 'Trace created');
+
+    res.status(201).json({
+      success: true,
+      data: trace,
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 /**
  * GET /api/v1/traces
  * List traces with filters
- * TODO: Implement in next phase
  */
-traceRouter.get('/traces', (_req, res) => {
-  res.status(501).json({
-    error: 'NOT_IMPLEMENTED',
-    message: 'Trace listing will be implemented in the next phase',
-  });
+traceRouter.get('/traces', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parseResult = TraceQuerySchema.safeParse(req.query);
+    
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid query parameters', parseResult.error.format());
+    }
+
+    const traceService = new TraceService(DEFAULT_PROJECT_ID);
+    const { traces, total } = await traceService.list(parseResult.data);
+
+    res.json({
+      success: true,
+      data: traces,
+      pagination: {
+        total,
+        limit: parseResult.data.limit,
+        offset: parseResult.data.offset,
+        has_more: parseResult.data.offset + traces.length < total,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 /**
  * GET /api/v1/traces/:traceId
  * Get single trace with spans
- * TODO: Implement in next phase
  */
-traceRouter.get('/traces/:traceId', (_req, res) => {
-  res.status(501).json({
-    error: 'NOT_IMPLEMENTED',
-    message: 'Trace detail will be implemented in the next phase',
-  });
+traceRouter.get('/traces/:traceId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { traceId } = req.params;
+    
+    const traceService = new TraceService(DEFAULT_PROJECT_ID);
+    const spanService = new SpanService();
+
+    const trace = await traceService.getById(traceId!);
+    
+    if (!trace) {
+      throw ApiError.notFound(`Trace ${traceId} not found`);
+    }
+
+    // Get spans as tree
+    const spans = await spanService.getTreeByTraceId(traceId!);
+
+    res.json({
+      success: true,
+      data: {
+        ...trace,
+        spans,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PATCH /api/v1/traces/:traceId
+ * Update a trace (end it, change status, etc.)
+ */
+traceRouter.patch('/traces/:traceId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { traceId } = req.params;
+    
+    const parseResult = UpdateTraceSchema.safeParse(req.body);
+    
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid request body', parseResult.error.format());
+    }
+
+    const traceService = new TraceService(DEFAULT_PROJECT_ID);
+    
+    // Check if trace exists
+    const existing = await traceService.getById(traceId!);
+    if (!existing) {
+      throw ApiError.notFound(`Trace ${traceId} not found`);
+    }
+
+    await traceService.update(traceId!, parseResult.data);
+
+    // Get updated trace
+    const trace = await traceService.getById(traceId!);
+
+    logger.info({ traceId }, 'Trace updated');
+
+    res.json({
+      success: true,
+      data: trace,
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 /**
  * POST /api/v1/traces/:traceId/spans
- * Add span to a trace
- * TODO: Implement in next phase
+ * Add a span to a trace
  */
-traceRouter.post('/traces/:traceId/spans', (_req, res) => {
-  res.status(501).json({
-    error: 'NOT_IMPLEMENTED',
-    message: 'Span creation will be implemented in the next phase',
-  });
+traceRouter.post('/traces/:traceId/spans', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { traceId } = req.params;
+    
+    const parseResult = CreateSpanSchema.safeParse(req.body);
+    
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid request body', parseResult.error.format());
+    }
+
+    const traceService = new TraceService(DEFAULT_PROJECT_ID);
+    const spanService = new SpanService();
+
+    // Check if trace exists
+    const trace = await traceService.getById(traceId!);
+    if (!trace) {
+      throw ApiError.notFound(`Trace ${traceId} not found`);
+    }
+
+    // Calculate level based on parent
+    let level = 0;
+    if (parseResult.data.parent_span_id) {
+      const parentLevel = await spanService.getParentLevel(
+        parseResult.data.parent_span_id,
+        traceId!
+      );
+      if (parentLevel === -1) {
+        throw ApiError.badRequest(`Parent span ${parseResult.data.parent_span_id} not found`);
+      }
+      level = parentLevel + 1;
+    }
+
+    const span = await spanService.create(traceId!, parseResult.data, level);
+
+    logger.info({ spanId: span.span_id, traceId }, 'Span created');
+
+    res.status(201).json({
+      success: true,
+      data: span,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PATCH /api/v1/spans/:spanId
+ * Update a span (complete it, add output, etc.)
+ */
+traceRouter.patch('/spans/:spanId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { spanId } = req.params;
+    const traceId = req.query['trace_id'] as string;
+    
+    if (!traceId) {
+      throw ApiError.badRequest('trace_id query parameter is required');
+    }
+
+    const parseResult = UpdateSpanSchema.safeParse(req.body);
+    
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid request body', parseResult.error.format());
+    }
+
+    const traceService = new TraceService(DEFAULT_PROJECT_ID);
+    const spanService = new SpanService();
+
+    // Check if span exists
+    const existing = await spanService.getById(spanId!, traceId);
+    if (!existing) {
+      throw ApiError.notFound(`Span ${spanId} not found`);
+    }
+
+    const { tokens, cost } = await spanService.update(spanId!, traceId, parseResult.data);
+
+    // Update trace metrics if tokens/cost were added
+    if (tokens > 0 || cost > 0) {
+      await traceService.updateMetrics(traceId, tokens, cost);
+    }
+
+    // Get updated span
+    const span = await spanService.getById(spanId!, traceId);
+
+    logger.info({ spanId, traceId }, 'Span updated');
+
+    res.json({
+      success: true,
+      data: span,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/v1/spans/:spanId/events
+ * Add an event to a span
+ */
+traceRouter.post('/spans/:spanId/events', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parseResult = CreateEventSchema.safeParse(req.body);
+    
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid request body', parseResult.error.format());
+    }
+
+    // TODO: Implement event creation in next phase
+    res.status(201).json({
+      success: true,
+      message: 'Event creation will be implemented in the next phase',
+    });
+  } catch (error) {
+    next(error);
+  }
 });

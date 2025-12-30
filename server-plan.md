@@ -780,7 +780,7 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 **Backend Deliverables:**
 - [x] Database schema finalized and documented ✅
 - [x] ClickHouse cluster deployed (dev environment) ✅
-- [ ] REST API endpoints: `POST /traces`, `POST /traces/{id}/spans`
+- [x] REST API endpoints: `POST /traces`, `POST /traces/{id}/spans` ✅
 - [ ] In-memory buffer with Node.js queue (p-queue or custom)
 - [ ] Background worker for batch writes (5-second or 100-trace flush)
 - [x] Health check endpoint (`GET /health`) ✅

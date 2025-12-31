@@ -7,7 +7,7 @@
 -- ============================================
 
 -- Vector DB tracking
-ALTER TABLE spans ADD COLUMN IF NOT EXISTS vector_db Nullable(LowCardinality(String));
+ALTER TABLE spans ADD COLUMN IF NOT EXISTS vector_db LowCardinality(String) DEFAULT '';
 ALTER TABLE spans ADD COLUMN IF NOT EXISTS collection Nullable(String);
 ALTER TABLE spans ADD COLUMN IF NOT EXISTS top_k Nullable(UInt16);
 
@@ -44,12 +44,12 @@ ALTER TABLE spans ADD INDEX IF NOT EXISTS idx_reranking_model reranking_model TY
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_daily_retrieval_stats
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(date)
-ORDER BY (project_id, date, vector_db, collection)
+ORDER BY (project_id, date, vector_db, coalesce(collection, ''))
 AS SELECT
     toDate(start_time) AS date,
     project_id,
     vector_db,
-    collection,
+    coalesce(collection, '') AS collection,
     count() AS retrieval_count,
     countIf(cache_hit = true) AS cache_hits,
     countIf(cache_hit = false) AS cache_misses,
@@ -64,16 +64,16 @@ GROUP BY date, project_id, vector_db, collection;
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_daily_reranking_stats
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(date)
-ORDER BY (project_id, date, reranking_model)
+ORDER BY (project_id, date, coalesce(reranking_model, ''))
 AS SELECT
     toDate(start_time) AS date,
     project_id,
-    reranking_model,
+    coalesce(reranking_model, '') AS reranking_model,
     count() AS reranking_count,
     avg(duration_ms) AS avg_latency_ms,
     countIf(status = 'error') AS error_count
 FROM spans
-WHERE type = 'reranking' AND reranking_model IS NOT NULL
+WHERE type = 'reranking' AND reranking_model IS NOT NULL AND reranking_model != ''
 GROUP BY date, project_id, reranking_model;
 
 -- ============================================

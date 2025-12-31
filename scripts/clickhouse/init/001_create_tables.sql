@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS traces
 ENGINE = MergeTree()
 PARTITION BY toYYYYMM(start_time)
 ORDER BY (project_id, start_time, trace_id)
-TTL start_time + INTERVAL 90 DAY
+TTL toDateTime(start_time) + INTERVAL 90 DAY
 SETTINGS index_granularity = 8192;
 
 -- ============================================
@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS spans
     -- Primary identifiers
     span_id           UUID,
     trace_id          UUID,
+    project_id        UUID DEFAULT toUUID('00000000-0000-0000-0000-000000000000'),
     parent_span_id    Nullable(UUID),
     
     -- Span metadata
@@ -76,7 +77,7 @@ CREATE TABLE IF NOT EXISTS spans
     
     -- LLM-specific fields
     model             Nullable(String),
-    provider          Nullable(LowCardinality(String)),  -- openai, anthropic, google, azure, custom
+    provider          LowCardinality(String) DEFAULT '',  -- openai, anthropic, google, azure, custom
     prompt_tokens     UInt32 DEFAULT 0,
     completion_tokens UInt32 DEFAULT 0,
     total_tokens      UInt32 DEFAULT 0,
@@ -108,7 +109,7 @@ CREATE TABLE IF NOT EXISTS spans
 ENGINE = MergeTree()
 PARTITION BY toYYYYMM(start_time)
 ORDER BY (trace_id, start_time, span_id)
-TTL start_time + INTERVAL 90 DAY
+TTL toDateTime(start_time) + INTERVAL 90 DAY
 SETTINGS index_granularity = 8192;
 
 -- ============================================
@@ -139,7 +140,7 @@ CREATE TABLE IF NOT EXISTS events
 ENGINE = MergeTree()
 PARTITION BY toYYYYMM(timestamp)
 ORDER BY (trace_id, span_id, timestamp, event_id)
-TTL timestamp + INTERVAL 30 DAY
+TTL toDateTime(timestamp) + INTERVAL 30 DAY
 SETTINGS index_granularity = 8192;
 
 -- ============================================
@@ -184,19 +185,19 @@ SETTINGS index_granularity = 8192;
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_daily_cost_by_model
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(date)
-ORDER BY (project_id, date, model, provider)
+ORDER BY (project_id, date, coalesce(model, ''), coalesce(provider, ''))
 AS SELECT
     toDate(start_time) AS date,
     project_id,
-    model,
-    provider,
+    coalesce(model, '') AS model,
+    coalesce(provider, '') AS provider,
     sum(cost) AS total_cost,
     sum(total_tokens) AS total_tokens,
     sum(prompt_tokens) AS total_prompt_tokens,
     sum(completion_tokens) AS total_completion_tokens,
     count() AS span_count
 FROM spans
-WHERE model IS NOT NULL
+WHERE model IS NOT NULL AND model != ''
 GROUP BY date, project_id, model, provider;
 
 -- Hourly trace counts
@@ -248,10 +249,10 @@ GROUP BY trace_id;
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_span_hierarchy
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(created_at)
-ORDER BY (trace_id, parent_span_id)
+ORDER BY (trace_id, coalesce(parent_span_id, toUUID('00000000-0000-0000-0000-000000000000')))
 AS SELECT
     trace_id,
-    parent_span_id,
+    coalesce(parent_span_id, toUUID('00000000-0000-0000-0000-000000000000')) AS parent_span_id,
     count() AS child_count,
     min(created_at) AS created_at
 FROM spans

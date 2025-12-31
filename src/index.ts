@@ -21,35 +21,13 @@ import { closeClickHouse } from './db/clickhouse.js';
 function createApp() {
   const app = express();
 
-  // Security middleware - allow Swagger UI to load
-  app.use(helmet({
-    contentSecurityPolicy: {
-      directives: {
-        defaultSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        scriptSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", "data:", "https:"],
-      },
-    },
-  }));
-  
-  // CORS
+  // CORS - before other middleware
   app.use(cors({
     origin: true,
     credentials: true,
   }));
 
-  // Compression
-  app.use(compression());
-
-  // Body parsing
-  app.use(express.json({ limit: '10mb' }));
-  app.use(express.urlencoded({ extended: true }));
-
-  // Request logging
-  app.use(httpLogger);
-
-  // Swagger UI - before auth middleware so it's publicly accessible
+  // Swagger UI - BEFORE helmet so CSP doesn't block it
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
     customSiteTitle: 'Intercept AI API Documentation',
     customCss: `
@@ -70,11 +48,26 @@ function createApp() {
     },
   }));
 
-  // Swagger JSON endpoint
+  // Swagger JSON endpoint - also before helmet
   app.get('/api/docs.json', (_req, res) => {
     res.setHeader('Content-Type', 'application/json');
     res.send(swaggerSpec);
   });
+
+  // Security middleware - after Swagger routes
+  app.use(helmet({
+    contentSecurityPolicy: false, // Disable CSP to allow Swagger UI
+  }));
+
+  // Compression
+  app.use(compression());
+
+  // Body parsing
+  app.use(express.json({ limit: '10mb' }));
+  app.use(express.urlencoded({ extended: true }));
+
+  // Request logging
+  app.use(httpLogger);
 
   // Authentication middleware
   app.use(authMiddleware);

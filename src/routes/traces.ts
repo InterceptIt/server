@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { TraceService, SpanService } from '../services/index.js';
+import { TraceService, SpanService, rabbitmqService } from '../services/index.js';
 import { 
   CreateTraceSchema, 
   UpdateTraceSchema,
@@ -28,6 +28,11 @@ traceRouter.post('/traces', async (req: Request, res: Response, next: NextFuncti
     const projectId = getProjectId(req);
     const traceService = new TraceService(projectId);
     const trace = await traceService.create(parseResult.data);
+
+    // Publish trace created event
+    rabbitmqService.publishTraceCreated(projectId, trace).catch((err) => {
+      logger.error({ err, traceId: trace.trace_id }, 'Failed to publish trace created event');
+    });
 
     logger.info({ traceId: trace.trace_id }, 'Trace created');
 
@@ -132,6 +137,19 @@ traceRouter.patch('/traces/:traceId', async (req: Request, res: Response, next: 
     // Get updated trace
     const trace = await traceService.getById(traceId!);
 
+    // Publish trace event based on status
+    const eventType = trace?.status === 'success' || trace?.status === 'error' 
+      ? 'completed' 
+      : 'updated';
+    
+    const publishMethod = eventType === 'completed' 
+      ? rabbitmqService.publishTraceCompleted.bind(rabbitmqService)
+      : rabbitmqService.publishTraceUpdated.bind(rabbitmqService);
+    
+    publishMethod(projectId, trace).catch((err) => {
+      logger.error({ err, traceId }, `Failed to publish trace ${eventType} event`);
+    });
+
     logger.info({ traceId }, 'Trace updated');
 
     res.json({
@@ -182,6 +200,11 @@ traceRouter.post('/traces/:traceId/spans', async (req: Request, res: Response, n
 
     const span = await spanService.create(traceId!, parseResult.data, level);
 
+    // Publish span created event
+    rabbitmqService.publishSpanCreated(projectId, span).catch((err) => {
+      logger.error({ err, spanId: span.span_id, traceId }, 'Failed to publish span created event');
+    });
+
     logger.info({ spanId: span.span_id, traceId }, 'Span created');
 
     res.status(201).json({
@@ -231,6 +254,19 @@ traceRouter.patch('/spans/:spanId', async (req: Request, res: Response, next: Ne
 
     // Get updated span
     const span = await spanService.getById(spanId!, traceId);
+
+    // Publish span event based on status
+    const eventType = span?.status === 'success' || span?.status === 'error' 
+      ? 'completed' 
+      : 'updated';
+    
+    const publishMethod = eventType === 'completed' 
+      ? rabbitmqService.publishSpanCompleted.bind(rabbitmqService)
+      : rabbitmqService.publishSpanUpdated.bind(rabbitmqService);
+    
+    publishMethod(projectId, span).catch((err) => {
+      logger.error({ err, spanId, traceId }, `Failed to publish span ${eventType} event`);
+    });
 
     logger.info({ spanId, traceId }, 'Span updated');
 

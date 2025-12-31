@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { checkClickHouseHealth } from '../db/clickhouse.js';
-import { getBufferService } from '../services/index.js';
+import { getBufferService, rabbitmqService } from '../services/index.js';
 
 export const healthRouter = Router();
 
@@ -24,14 +24,17 @@ healthRouter.get('/ready', async (_req, res) => {
   const dbHealthy = await checkClickHouseHealth();
   const bufferService = getBufferService();
   const bufferHealthy = bufferService.isHealthy();
+  const rabbitmqHealthy = rabbitmqService.isConnected();
   
   const checks = {
     server: true,
     database: dbHealthy,
     buffer: bufferHealthy,
+    rabbitmq: rabbitmqHealthy,
   };
 
-  const isReady = Object.values(checks).every(Boolean);
+  // RabbitMQ is not critical for startup (will reconnect)
+  const isReady = checks.server && checks.database && checks.buffer;
 
   res.status(isReady ? 200 : 503).json({
     status: isReady ? 'ready' : 'not_ready',
@@ -51,5 +54,9 @@ healthRouter.get('/stats', (_req, res) => {
   res.json({
     timestamp: new Date().toISOString(),
     buffer: bufferStats,
+    rabbitmq: {
+      connected: rabbitmqService.isConnected(),
+      pendingMessages: rabbitmqService.getPendingCount(),
+    },
   });
 });

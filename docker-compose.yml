@@ -26,6 +26,25 @@ services:
       timeout: 5s
       retries: 5
 
+  # RabbitMQ Message Broker
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: intercept-rabbitmq
+    ports:
+      - "5672:5672"   # AMQP protocol
+      - "15672:15672" # Management UI
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: intercept
+      RABBITMQ_DEFAULT_PASS: intercept
+      RABBITMQ_DEFAULT_VHOST: intercept
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # MinIO Object Storage (for large payloads)
   minio:
     image: minio/minio:RELEASE.2024-06-13T22-53-53Z
@@ -62,9 +81,12 @@ services:
       CLICKHOUSE_DATABASE: intercept
       CLICKHOUSE_USERNAME: default
       CLICKHOUSE_PASSWORD: ""
+      RABBITMQ_URL: amqp://intercept:intercept@rabbitmq:5672/intercept
       LOG_LEVEL: info
     depends_on:
       clickhouse:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/health"]
@@ -74,5 +96,5 @@ services:
 
 volumes:
   clickhouse_data:
+  rabbitmq_data:
   minio_data:
-

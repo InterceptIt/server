@@ -8,7 +8,7 @@ import { healthRouter } from './routes/health.js';
 import { traceRouter } from './routes/traces.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { authMiddleware } from './middleware/auth.js';
-import { startBufferService, stopBufferService } from './services/index.js';
+import { startBufferService, stopBufferService, rabbitmqService } from './services/index.js';
 import { closeClickHouse } from './db/clickhouse.js';
 
 /**
@@ -58,6 +58,10 @@ async function start() {
   const bufferService = startBufferService();
   logger.info('📦 Buffer service started');
 
+  // Connect to RabbitMQ
+  await rabbitmqService.connect();
+  logger.info('🐰 RabbitMQ connected');
+
   const app = createApp();
 
   const server = app.listen(config.port, config.host, () => {
@@ -78,6 +82,10 @@ async function start() {
         logger.info('Flushing buffer...');
         await stopBufferService();
         logger.info('Buffer service stopped');
+
+        // Close RabbitMQ connection
+        await rabbitmqService.close();
+        logger.info('RabbitMQ connection closed');
 
         // Close database connection
         await closeClickHouse();

@@ -87,7 +87,7 @@ Intercept is an AI-native observability platform designed to provide complete vi
 │   │                          Intercept API Server                            │   │
 │   │                                                                          │   │
 │   │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────────┐ │   │
-│   │  │   REST API  │  │  OTEL       │  │   gRPC      │  │   SSE Stream    │ │   │
+│   │  │   REST API  │  │  OTEL       │  │   gRPC      │  │   MQ Publisher  │ │   │
 │   │  │  Handlers   │  │  Receiver   │  │  Handlers   │  │   Controller    │ │   │
 │   │  └─────────────┘  └─────────────┘  └─────────────┘  └─────────────────┘ │   │
 │   │                                                                          │   │
@@ -121,7 +121,7 @@ Intercept is an AI-native observability platform designed to provide complete vi
 │   │                                                                        │     │
 │   │   ┌────────────────┐  ┌────────────────┐  ┌────────────────┐         │     │
 │   │   │  Batch Writer  │  │  Aggregator    │  │  Notifier      │         │     │
-│   │   │  (ClickHouse)  │  │  (Rollups)     │  │  (SSE Push)    │         │     │
+│   │   │  (ClickHouse)  │  │  (Rollups)     │  │  (MQ Publish)  │         │     │
 │   │   └────────────────┘  └────────────────┘  └────────────────┘         │     │
 │   └───────────────────────────────────────────────────────────────────────┘     │
 │                                                                                  │
@@ -166,7 +166,7 @@ Intercept is an AI-native observability platform designed to provide complete vi
 | **Database** | ClickHouse | Columnar, optimized for time-series analytics |
 | **Object Storage** | MinIO | S3-compatible, self-hostable |
 | **Cache** | In-memory Map (Phase 1), Redis (Phase 2) | Start simple, scale later |
-| **Real-Time** | Server-Sent Events (SSE) | Simpler than WebSockets, sufficient for traces |
+| **Message Queue** | RabbitMQ | Robust pub/sub, durable queues, scalable real-time |
 | **Validation** | Zod | Runtime validation, TypeScript inference |
 | **Logging** | Pino | Fastest JSON logger for Node.js |
 | **Containerization** | Docker + Docker Compose | Easy local development and deployment |
@@ -387,12 +387,15 @@ SETTINGS index_granularity = 8192
 | `GET` | `/api/v1/traces/{trace_id}/timeline` | Get timeline data |
 | `GET` | `/api/v1/spans/{span_id}` | Get single span details |
 
-#### Real-Time Streaming
+#### Real-Time Messaging (RabbitMQ)
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/api/v1/traces/stream` | SSE stream for live traces |
-| `GET` | `/api/v1/traces/{trace_id}/stream` | SSE stream for single trace updates |
+| Exchange | Routing Key | Description |
+|----------|-------------|-------------|
+| `intercept.traces` | `trace.created` | New trace created |
+| `intercept.traces` | `trace.updated` | Trace status/metadata changed |
+| `intercept.traces` | `trace.completed` | Trace finished |
+| `intercept.spans` | `span.created` | New span started |
+| `intercept.spans` | `span.completed` | Span finished |
 
 #### Sessions
 
@@ -534,68 +537,79 @@ SETTINGS index_granularity = 8192
 
 ---
 
-## 5. Real-Time Streaming Architecture
+## 5. Real-Time Messaging Architecture (RabbitMQ)
 
-### 5.1 SSE Implementation
-
-#### Connection Flow
+### 5.1 RabbitMQ Topology
 
 ```
-Client                          Server
-  │                                │
-  │  GET /api/v1/traces/stream    │
-  │  Accept: text/event-stream    │
-  │──────────────────────────────▶│
-  │                                │
-  │  HTTP 200 OK                   │
-  │  Content-Type: text/event-stream
-  │◀──────────────────────────────│
-  │                                │
-  │  event: trace                  │
-  │  data: {"trace_id": "..."}    │
-  │◀──────────────────────────────│
-  │                                │
-  │  event: span                   │
-  │  data: {"span_id": "..."}     │
-  │◀──────────────────────────────│
-  │                                │
-  │  :keepalive                    │
-  │◀──────────────────────────────│ (every 30s)
-  │                                │
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           RabbitMQ Broker                                    │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│   ┌───────────────────────────────────────────────────────────────────────┐ │
+│   │                    Exchange: intercept.events                         │ │
+│   │                        (Type: topic)                                  │ │
+│   └───────────────────────────────────────────────────────────────────────┘ │
+│                                    │                                         │
+│          ┌─────────────────────────┼─────────────────────────┐              │
+│          │                         │                         │              │
+│          ▼                         ▼                         ▼              │
+│   ┌─────────────┐          ┌─────────────┐          ┌─────────────┐        │
+│   │   Queue:    │          │   Queue:    │          │   Queue:    │        │
+│   │  dashboard  │          │  webhooks   │          │  analytics  │        │
+│   │             │          │             │          │             │        │
+│   │ trace.*     │          │ trace.*     │          │ span.*      │        │
+│   │ span.*      │          │             │          │             │        │
+│   └─────────────┘          └─────────────┘          └─────────────┘        │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-#### Event Types
+### 5.2 Routing Keys
 
-| Event | Description |
-|-------|-------------|
-| `trace:created` | New trace started |
-| `trace:updated` | Trace status/metadata changed |
-| `trace:completed` | Trace finished |
-| `span:created` | New span started |
-| `span:updated` | Span data updated |
-| `span:completed` | Span finished |
-| `event:logged` | New event logged |
+| Routing Key | Description | Payload |
+|-------------|-------------|---------|
+| `trace.created` | New trace started | Trace object |
+| `trace.updated` | Trace metadata changed | Trace diff |
+| `trace.completed` | Trace finished | Trace with duration |
+| `span.created` | New span started | Span object |
+| `span.updated` | Span data updated | Span diff |
+| `span.completed` | Span finished | Span with metrics |
+| `event.logged` | Event added to span | Event object |
 
-### 5.2 Connection Management
+### 5.3 Message Format
 
-| Aspect | Strategy |
-|--------|----------|
-| **Max Connections** | 10,000 per server instance |
-| **Keepalive** | 30-second heartbeat |
-| **Timeout** | 5-minute idle timeout |
-| **Backpressure** | Drop oldest events if client slow |
-| **Reconnection** | Client-side with exponential backoff |
-
-### 5.3 Stream Filtering
-
-Clients can filter streams via query parameters:
-
+```json
+{
+  "id": "msg_uuid",
+  "type": "trace.created",
+  "timestamp": "2024-01-15T10:30:00.000Z",
+  "project_id": "proj_123",
+  "data": {
+    "trace_id": "abc-123",
+    "name": "Customer Query",
+    "status": "running"
+  }
+}
 ```
-GET /api/v1/traces/stream?
-  session_id=abc-123&
-  user_id=user-456&
-  tags=production
-```
+
+### 5.4 Publisher Configuration
+
+| Setting | Value | Description |
+|---------|-------|-------------|
+| **Exchange** | `intercept.events` | Topic exchange |
+| **Durable** | `true` | Survives broker restart |
+| **Confirm Mode** | `true` | Publisher confirms enabled |
+| **Retry** | 3 attempts | Exponential backoff |
+
+### 5.5 Consumer Configuration
+
+| Setting | Value | Description |
+|---------|-------|-------------|
+| **Prefetch** | 100 | Messages per consumer |
+| **Auto-Ack** | `false` | Manual acknowledgment |
+| **Dead Letter** | `intercept.dlx` | Failed message handling |
+| **TTL** | 300000ms | 5 minute message TTL |
 
 ---
 
@@ -803,14 +817,14 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 **Backend Deliverables:**
 - [x] Query API: `GET /traces` with filters ✅
 - [x] Trace detail API: `GET /traces/{id}` with nested spans ✅
-- [ ] SSE endpoint: `GET /traces/stream`
+- [x] RabbitMQ publisher for real-time events ✅
 - [x] Pagination (limit 100, offset-based) ✅
 - [x] Basic search by trace name ✅
 
 **Success Criteria:**
 - ✅ Send trace via API, appears in database
 - ✅ Query traces by time range and status
-- ✅ Real-time trace updates via SSE
+- ✅ Real-time trace updates via RabbitMQ
 
 ---
 
@@ -949,7 +963,7 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 | Criteria | Target |
 |----------|--------|
 | Traces ingested via API | ✓ |
-| Real-time SSE streaming | ✓ |
+| Real-time RabbitMQ messaging | ✓ |
 | Basic timeline visualization | ✓ |
 | API response time | < 100ms p95 |
 | Traces stored | 100K+ |
@@ -1013,7 +1027,7 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 
 | Aspect | Mitigation Strategy |
 |--------|---------------------|
-| **Risk** | SSE streaming overwhelms client with high volume |
+| **Risk** | High message volume causes RabbitMQ backpressure |
 | **Probability** | Medium |
 | **Impact** | Medium |
 | **Mitigation** | Virtual scrolling, limit to 100 visible traces, client-side throttling |
@@ -1048,7 +1062,7 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 | Week | Backend (2) | Frontend (2) | DevOps (1) | Data Eng (1) | SDK (1-2) |
 |------|-------------|--------------|------------|--------------|-----------|
 | 1-2 | Schema, API | - | Docker, ClickHouse | Data model | - |
-| 3-4 | Query API, SSE | Trace list/detail | - | Indexes | - |
+| 3-4 | Query API, RabbitMQ | Trace list/detail | - | Indexes | - |
 | 5-6 | Span hierarchy | Tree view | - | Query optimization | - |
 | 7-8 | Graph API | DAG visualization | - | Caching | - |
 | 9-10 | LLM tracking | LLM detail view | - | Cost aggregation | - |
@@ -1142,7 +1156,7 @@ The following features are planned for Phase 2 and should inform Phase 1 archite
 | **DAG** | Directed Acyclic Graph showing execution flow |
 | **RAG** | Retrieval-Augmented Generation pipeline |
 | **OTEL** | OpenTelemetry observability framework |
-| **SSE** | Server-Sent Events for real-time streaming |
+| **RabbitMQ** | Message broker for real-time event streaming |
 
 ### B. References
 

@@ -22,6 +22,14 @@ const configSchema = z.object({
     password: z.string().default(''),
   }),
 
+  // RabbitMQ
+  rabbitmq: z.object({
+    url: z.string().default('amqp://intercept:intercept@localhost:5672/intercept'),
+    exchange: z.string().default('intercept.events'),
+    confirmPublish: z.boolean().default(true),
+    reconnectDelay: z.coerce.number().default(5000),
+  }),
+
   // Trace Buffer
   batchSize: z.coerce.number().min(1).max(1000).default(100),
   flushIntervalMs: z.coerce.number().min(1000).max(60000).default(5000),
@@ -47,6 +55,12 @@ export function loadConfig(): Config {
       database: process.env['CLICKHOUSE_DATABASE'],
       username: process.env['CLICKHOUSE_USERNAME'],
       password: process.env['CLICKHOUSE_PASSWORD'],
+    },
+    rabbitmq: {
+      url: process.env['RABBITMQ_URL'],
+      exchange: process.env['RABBITMQ_EXCHANGE'],
+      confirmPublish: process.env['RABBITMQ_CONFIRM_PUBLISH'] === 'true',
+      reconnectDelay: process.env['RABBITMQ_RECONNECT_DELAY'],
     },
     batchSize: process.env['BATCH_SIZE'],
     flushIntervalMs: process.env['FLUSH_INTERVAL_MS'],

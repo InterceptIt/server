@@ -36,6 +36,8 @@ const PUBLIC_ROUTES = [
   '/api/v1/health',
   '/api/v1/ready',
   '/api/v1/stats',
+  '/api/docs',      // Swagger UI
+  '/api/docs.json', // OpenAPI spec
 ];
 
 /**

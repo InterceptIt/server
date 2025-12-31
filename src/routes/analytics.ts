@@ -19,8 +19,55 @@ const AnalyticsQuerySchema = z.object({
 });
 
 /**
- * GET /api/v1/analytics/costs
- * Get cost breakdown by model/day
+ * @swagger
+ * /analytics/costs:
+ *   get:
+ *     summary: Get cost breakdown by model/day
+ *     description: |
+ *       Returns daily cost data aggregated by model or provider.
+ *       Useful for tracking spending trends over time.
+ *     tags: [Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: start_time
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Start of the time range
+ *       - in: query
+ *         name: end_time
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: End of the time range (defaults to now)
+ *       - in: query
+ *         name: model
+ *         schema:
+ *           type: string
+ *         description: Filter by specific model
+ *       - in: query
+ *         name: provider
+ *         schema:
+ *           type: string
+ *         description: Filter by provider (openai, anthropic, etc.)
+ *     responses:
+ *       200:
+ *         description: Daily cost data
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/DailyCost'
+ *       400:
+ *         description: Invalid query parameters
  */
 analyticsRouter.get('/costs', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -55,8 +102,65 @@ analyticsRouter.get('/costs', async (req: Request, res: Response, next: NextFunc
 });
 
 /**
- * GET /api/v1/analytics/costs/summary
- * Get total cost summary for a period
+ * @swagger
+ * /analytics/costs/summary:
+ *   get:
+ *     summary: Get total cost summary for a period
+ *     description: |
+ *       Returns aggregated cost summary including total cost, token usage,
+ *       and request counts for the specified time period.
+ *     tags: [Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: start_time
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Start of the time range
+ *       - in: query
+ *         name: end_time
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: End of the time range (defaults to now)
+ *     responses:
+ *       200:
+ *         description: Cost summary
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     total_cost:
+ *                       type: number
+ *                       example: 125.50
+ *                     total_tokens:
+ *                       type: integer
+ *                       example: 1500000
+ *                     total_requests:
+ *                       type: integer
+ *                       example: 5000
+ *                     avg_cost_per_request:
+ *                       type: number
+ *                       example: 0.0251
+ *                     top_models:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           model:
+ *                             type: string
+ *                           cost:
+ *                             type: number
+ *                           percentage:
+ *                             type: number
  */
 analyticsRouter.get('/costs/summary', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -83,8 +187,64 @@ analyticsRouter.get('/costs/summary', async (req: Request, res: Response, next: 
 });
 
 /**
- * GET /api/v1/analytics/costs/breakdown
- * Get cost breakdown by model or provider
+ * @swagger
+ * /analytics/costs/breakdown:
+ *   get:
+ *     summary: Get cost breakdown by model or provider
+ *     description: |
+ *       Returns cost data grouped by model or provider for the specified period.
+ *       Useful for understanding which models are driving costs.
+ *     tags: [Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: start_time
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Start of the time range
+ *       - in: query
+ *         name: end_time
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: End of the time range (defaults to now)
+ *       - in: query
+ *         name: group_by
+ *         schema:
+ *           type: string
+ *           enum: [model, provider]
+ *           default: model
+ *         description: Group results by model or provider
+ *     responses:
+ *       200:
+ *         description: Cost breakdown
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       name:
+ *                         type: string
+ *                         example: gpt-4-turbo
+ *                       cost:
+ *                         type: number
+ *                         example: 45.23
+ *                       tokens:
+ *                         type: integer
+ *                       requests:
+ *                         type: integer
+ *                       percentage:
+ *                         type: number
+ *                         example: 36.5
  */
 analyticsRouter.get('/costs/breakdown', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -111,8 +271,62 @@ analyticsRouter.get('/costs/breakdown', async (req: Request, res: Response, next
 });
 
 /**
- * GET /api/v1/analytics/tokens
- * Get token usage over time
+ * @swagger
+ * /analytics/tokens:
+ *   get:
+ *     summary: Get token usage over time
+ *     description: |
+ *       Returns token usage data aggregated by hour or day.
+ *       Includes both prompt and completion tokens.
+ *     tags: [Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: start_time
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Start of the time range
+ *       - in: query
+ *         name: end_time
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: End of the time range (defaults to now)
+ *       - in: query
+ *         name: period
+ *         schema:
+ *           type: string
+ *           enum: [hour, day]
+ *           default: day
+ *         description: Aggregation period
+ *     responses:
+ *       200:
+ *         description: Token usage data
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       period:
+ *                         type: string
+ *                         format: date-time
+ *                       prompt_tokens:
+ *                         type: integer
+ *                       completion_tokens:
+ *                         type: integer
+ *                       total_tokens:
+ *                         type: integer
+ *                       request_count:
+ *                         type: integer
  */
 analyticsRouter.get('/tokens', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -139,8 +353,43 @@ analyticsRouter.get('/tokens', async (req: Request, res: Response, next: NextFun
 });
 
 /**
- * GET /api/v1/analytics/models
- * Get model usage statistics
+ * @swagger
+ * /analytics/models:
+ *   get:
+ *     summary: Get model usage statistics
+ *     description: |
+ *       Returns comprehensive statistics for each model used,
+ *       including request counts, token usage, costs, and latency.
+ *     tags: [Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: start_time
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Start of the time range
+ *       - in: query
+ *         name: end_time
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: End of the time range (defaults to now)
+ *     responses:
+ *       200:
+ *         description: Model usage statistics
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/ModelUsageStats'
  */
 analyticsRouter.get('/models', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -166,8 +415,71 @@ analyticsRouter.get('/models', async (req: Request, res: Response, next: NextFun
 });
 
 /**
- * GET /api/v1/analytics/latency
- * Get latency percentiles by model
+ * @swagger
+ * /analytics/latency:
+ *   get:
+ *     summary: Get latency percentiles by model
+ *     description: |
+ *       Returns latency percentiles (p50, p90, p95, p99) for each model.
+ *       Helps identify performance patterns and outliers.
+ *     tags: [Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: start_time
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Start of the time range
+ *       - in: query
+ *         name: end_time
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: End of the time range (defaults to now)
+ *       - in: query
+ *         name: model
+ *         schema:
+ *           type: string
+ *         description: Filter by specific model
+ *     responses:
+ *       200:
+ *         description: Latency percentiles
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       model:
+ *                         type: string
+ *                         example: gpt-4-turbo
+ *                       p50:
+ *                         type: number
+ *                         example: 450.5
+ *                       p90:
+ *                         type: number
+ *                         example: 1200.3
+ *                       p95:
+ *                         type: number
+ *                         example: 1800.7
+ *                       p99:
+ *                         type: number
+ *                         example: 3500.2
+ *                       avg:
+ *                         type: number
+ *                         example: 650.8
+ *                       min:
+ *                         type: number
+ *                       max:
+ *                         type: number
  */
 analyticsRouter.get('/latency', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -194,8 +506,56 @@ analyticsRouter.get('/latency', async (req: Request, res: Response, next: NextFu
 });
 
 /**
- * GET /api/v1/analytics/tools
- * Get tool call statistics
+ * @swagger
+ * /analytics/tools:
+ *   get:
+ *     summary: Get tool call statistics
+ *     description: |
+ *       Returns statistics for function/tool calls made by LLMs,
+ *       including call counts, success rates, and latency.
+ *     tags: [Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: start_time
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Start of the time range
+ *       - in: query
+ *         name: end_time
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: End of the time range (defaults to now)
+ *     responses:
+ *       200:
+ *         description: Tool call statistics
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       tool_name:
+ *                         type: string
+ *                         example: search_documents
+ *                       call_count:
+ *                         type: integer
+ *                         example: 1500
+ *                       success_rate:
+ *                         type: number
+ *                         example: 0.98
+ *                       avg_latency_ms:
+ *                         type: number
+ *                         example: 235.5
  */
 analyticsRouter.get('/tools', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -222,8 +582,52 @@ analyticsRouter.get('/tools', async (req: Request, res: Response, next: NextFunc
 });
 
 /**
- * GET /api/v1/analytics/pricing
- * Get all available model pricing
+ * @swagger
+ * /analytics/pricing:
+ *   get:
+ *     summary: Get all available model pricing
+ *     description: |
+ *       Returns the current pricing table for all supported LLM models.
+ *       Prices are per 1M tokens in USD.
+ *     tags: [Analytics]
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: Model pricing table
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   additionalProperties:
+ *                     type: object
+ *                     properties:
+ *                       prompt:
+ *                         type: number
+ *                         description: Price per 1M prompt tokens
+ *                       completion:
+ *                         type: number
+ *                         description: Price per 1M completion tokens
+ *                       cached:
+ *                         type: number
+ *                         description: Price per 1M cached tokens
+ *                 meta:
+ *                   type: object
+ *                   properties:
+ *                     currency:
+ *                       type: string
+ *                       example: USD
+ *                     pricing_unit:
+ *                       type: string
+ *                       example: "per 1M tokens"
+ *                     last_updated:
+ *                       type: string
+ *                       example: "2024-12"
  */
 analyticsRouter.get('/pricing', async (_req: Request, res: Response, next: NextFunction) => {
   try {
@@ -242,4 +646,3 @@ analyticsRouter.get('/pricing', async (_req: Request, res: Response, next: NextF
     next(error);
   }
 });
-

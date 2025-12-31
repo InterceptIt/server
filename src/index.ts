@@ -2,7 +2,9 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
+import swaggerUi from 'swagger-ui-express';
 import { config } from './config/index.js';
+import { swaggerSpec } from './config/swagger.js';
 import { httpLogger, logger } from './lib/logger.js';
 import { healthRouter } from './routes/health.js';
 import { traceRouter } from './routes/traces.js';
@@ -19,8 +21,17 @@ import { closeClickHouse } from './db/clickhouse.js';
 function createApp() {
   const app = express();
 
-  // Security middleware
-  app.use(helmet());
+  // Security middleware - allow Swagger UI to load
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", "data:", "https:"],
+      },
+    },
+  }));
   
   // CORS
   app.use(cors({
@@ -37,6 +48,33 @@ function createApp() {
 
   // Request logging
   app.use(httpLogger);
+
+  // Swagger UI - before auth middleware so it's publicly accessible
+  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+    customSiteTitle: 'Intercept AI API Documentation',
+    customCss: `
+      .swagger-ui .topbar { display: none }
+      .swagger-ui .info { margin: 30px 0 }
+      .swagger-ui .info .title { color: #3b82f6 }
+    `,
+    swaggerOptions: {
+      persistAuthorization: true,
+      displayRequestDuration: true,
+      docExpansion: 'list',
+      filter: true,
+      showExtensions: true,
+      syntaxHighlight: {
+        activate: true,
+        theme: 'monokai',
+      },
+    },
+  }));
+
+  // Swagger JSON endpoint
+  app.get('/api/docs.json', (_req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.send(swaggerSpec);
+  });
 
   // Authentication middleware
   app.use(authMiddleware);
@@ -70,6 +108,7 @@ async function start() {
 
   const server = app.listen(config.port, config.host, () => {
     logger.info(`🚀 Intercept server running at http://${config.host}:${config.port}`);
+    logger.info(`📚 API Documentation: http://${config.host}:${config.port}/api/docs`);
     logger.info(`📊 Environment: ${config.nodeEnv}`);
   });
 

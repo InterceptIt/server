@@ -25,9 +25,52 @@ import { z } from 'zod';
 
 export const traceRouter = Router();
 
+// =============================================
+// TRACE ENDPOINTS
+// =============================================
+
 /**
- * POST /api/v1/traces
- * Create a new trace
+ * @swagger
+ * /traces:
+ *   post:
+ *     summary: Create a new trace
+ *     description: |
+ *       Creates a new trace to track an AI/LLM operation.
+ *       A trace represents a complete execution flow and can contain multiple spans.
+ *     tags: [Traces]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/CreateTrace'
+ *           example:
+ *             name: "Chat Completion Request"
+ *             input:
+ *               messages:
+ *                 - role: "user"
+ *                   content: "Hello, how are you?"
+ *             tags: ["production", "chat"]
+ *             user_id: "user-123"
+ *     responses:
+ *       201:
+ *         description: Trace created successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   $ref: '#/components/schemas/Trace'
+ *       400:
+ *         description: Invalid request body
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
  */
 traceRouter.post('/traces', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -58,8 +101,84 @@ traceRouter.post('/traces', async (req: Request, res: Response, next: NextFuncti
 });
 
 /**
- * GET /api/v1/traces
- * List traces with filters
+ * @swagger
+ * /traces:
+ *   get:
+ *     summary: List traces with filters
+ *     description: |
+ *       Query traces with optional filters for status, time range, tags, and more.
+ *       Results are paginated and sorted by start time (newest first).
+ *     tags: [Traces]
+ *     parameters:
+ *       - in: query
+ *         name: status
+ *         schema:
+ *           type: string
+ *           enum: [pending, running, success, error, timeout]
+ *         description: Filter by trace status
+ *       - in: query
+ *         name: start_time
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Filter traces starting after this time
+ *       - in: query
+ *         name: end_time
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Filter traces ending before this time
+ *       - in: query
+ *         name: user_id
+ *         schema:
+ *           type: string
+ *         description: Filter by user ID
+ *       - in: query
+ *         name: session_id
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: Filter by session ID
+ *       - in: query
+ *         name: tags
+ *         schema:
+ *           type: string
+ *         description: Comma-separated list of tags to filter by
+ *       - in: query
+ *         name: name
+ *         schema:
+ *           type: string
+ *         description: Filter by trace name (partial match)
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 20
+ *           maximum: 100
+ *         description: Maximum number of traces to return
+ *       - in: query
+ *         name: offset
+ *         schema:
+ *           type: integer
+ *           default: 0
+ *         description: Number of traces to skip
+ *     responses:
+ *       200:
+ *         description: List of traces
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Trace'
+ *                 pagination:
+ *                   $ref: '#/components/schemas/Pagination'
  */
 traceRouter.get('/traces', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -89,8 +208,48 @@ traceRouter.get('/traces', async (req: Request, res: Response, next: NextFunctio
 });
 
 /**
- * GET /api/v1/traces/:traceId
- * Get single trace with spans
+ * @swagger
+ * /traces/{traceId}:
+ *   get:
+ *     summary: Get a single trace with spans
+ *     description: |
+ *       Retrieves a trace by ID along with all its spans organized as a tree structure.
+ *       The spans are nested according to their parent-child relationships.
+ *     tags: [Traces]
+ *     parameters:
+ *       - in: path
+ *         name: traceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: The trace ID
+ *     responses:
+ *       200:
+ *         description: Trace with spans
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   allOf:
+ *                     - $ref: '#/components/schemas/Trace'
+ *                     - type: object
+ *                       properties:
+ *                         spans:
+ *                           type: array
+ *                           items:
+ *                             $ref: '#/components/schemas/Span'
+ *       404:
+ *         description: Trace not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
  */
 traceRouter.get('/traces/:traceId', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -122,8 +281,47 @@ traceRouter.get('/traces/:traceId', async (req: Request, res: Response, next: Ne
 });
 
 /**
- * PATCH /api/v1/traces/:traceId
- * Update a trace (end it, change status, etc.)
+ * @swagger
+ * /traces/{traceId}:
+ *   patch:
+ *     summary: Update a trace
+ *     description: |
+ *       Update a trace's status, output, metadata, or end time.
+ *       Commonly used to mark a trace as completed or failed.
+ *     tags: [Traces]
+ *     parameters:
+ *       - in: path
+ *         name: traceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: The trace ID
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/UpdateTrace'
+ *           example:
+ *             status: "success"
+ *             output:
+ *               response: "I'm doing great, thank you!"
+ *     responses:
+ *       200:
+ *         description: Trace updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   $ref: '#/components/schemas/Trace'
+ *       404:
+ *         description: Trace not found
  */
 traceRouter.patch('/traces/:traceId', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -173,9 +371,61 @@ traceRouter.patch('/traces/:traceId', async (req: Request, res: Response, next: 
   }
 });
 
+// =============================================
+// SPAN ENDPOINTS
+// =============================================
+
 /**
- * POST /api/v1/traces/:traceId/spans
- * Add a span to a trace
+ * @swagger
+ * /traces/{traceId}/spans:
+ *   post:
+ *     summary: Add a span to a trace
+ *     description: |
+ *       Creates a new span within a trace. Spans represent individual operations
+ *       like LLM calls, tool executions, or retrieval operations.
+ *       
+ *       Spans can be nested by specifying a parent_span_id.
+ *     tags: [Spans]
+ *     parameters:
+ *       - in: path
+ *         name: traceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: The trace ID
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/CreateSpan'
+ *           example:
+ *             name: "OpenAI Chat Completion"
+ *             type: "llm"
+ *             model: "gpt-4-turbo"
+ *             provider: "openai"
+ *             input:
+ *               messages:
+ *                 - role: "user"
+ *                   content: "Hello!"
+ *     responses:
+ *       201:
+ *         description: Span created successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   $ref: '#/components/schemas/Span'
+ *       400:
+ *         description: Invalid request body or parent span not found
+ *       404:
+ *         description: Trace not found
  */
 traceRouter.post('/traces/:traceId/spans', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -229,8 +479,61 @@ traceRouter.post('/traces/:traceId/spans', async (req: Request, res: Response, n
 });
 
 /**
- * PATCH /api/v1/spans/:spanId
- * Update a span (complete it, add output, etc.)
+ * @swagger
+ * /spans/{spanId}:
+ *   patch:
+ *     summary: Update a span
+ *     description: |
+ *       Update a span's status, output, token counts, or metadata.
+ *       Commonly used to complete a span with results and usage metrics.
+ *       
+ *       If token counts are provided without cost, the cost will be automatically
+ *       calculated based on the model's pricing.
+ *     tags: [Spans]
+ *     parameters:
+ *       - in: path
+ *         name: spanId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: The span ID
+ *       - in: query
+ *         name: trace_id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: The trace ID (required for efficient lookup)
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/UpdateSpan'
+ *           example:
+ *             status: "success"
+ *             output:
+ *               content: "Hello! I'm doing great."
+ *             prompt_tokens: 15
+ *             completion_tokens: 8
+ *     responses:
+ *       200:
+ *         description: Span updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   $ref: '#/components/schemas/Span'
+ *       400:
+ *         description: Missing trace_id parameter
+ *       404:
+ *         description: Span not found
  */
 traceRouter.patch('/spans/:spanId', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -292,8 +595,43 @@ traceRouter.patch('/spans/:spanId', async (req: Request, res: Response, next: Ne
 });
 
 /**
- * POST /api/v1/spans/:spanId/events
- * Add an event to a span
+ * @swagger
+ * /spans/{spanId}/events:
+ *   post:
+ *     summary: Add an event to a span
+ *     description: |
+ *       Adds a point-in-time event to a span. Events can represent
+ *       decisions, thoughts, errors, or any other notable occurrence.
+ *     tags: [Spans]
+ *     parameters:
+ *       - in: path
+ *         name: spanId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: The span ID
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [name, type]
+ *             properties:
+ *               name:
+ *                 type: string
+ *                 example: "Tool Selection"
+ *               type:
+ *                 type: string
+ *                 enum: [info, warning, error, debug, decision, thought]
+ *               message:
+ *                 type: string
+ *               metadata:
+ *                 type: object
+ *     responses:
+ *       201:
+ *         description: Event created successfully
  */
 traceRouter.post('/spans/:spanId/events', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -313,9 +651,73 @@ traceRouter.post('/spans/:spanId/events', async (req: Request, res: Response, ne
   }
 });
 
+// =============================================
+// GRAPH ENDPOINTS
+// =============================================
+
 /**
- * GET /api/v1/traces/:traceId/graph
- * Get DAG representation of a trace
+ * @swagger
+ * /traces/{traceId}/graph:
+ *   get:
+ *     summary: Get DAG representation of a trace
+ *     description: |
+ *       Returns the trace as a directed acyclic graph (DAG) showing
+ *       the relationships between spans. Supports multiple output formats.
+ *     tags: [Traces]
+ *     parameters:
+ *       - in: path
+ *         name: traceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: The trace ID
+ *       - in: query
+ *         name: format
+ *         schema:
+ *           type: string
+ *           enum: [json, dot, mermaid]
+ *         description: Output format (default is JSON)
+ *     responses:
+ *       200:
+ *         description: Graph representation
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     nodes:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           id:
+ *                             type: string
+ *                           name:
+ *                             type: string
+ *                           type:
+ *                             type: string
+ *                     edges:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           from:
+ *                             type: string
+ *                           to:
+ *                             type: string
+ *           text/plain:
+ *             schema:
+ *               type: string
+ *               description: DOT or Mermaid format
+ *       404:
+ *         description: Trace not found
  */
 traceRouter.get('/traces/:traceId/graph', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -360,8 +762,54 @@ traceRouter.get('/traces/:traceId/graph', async (req: Request, res: Response, ne
 });
 
 /**
- * GET /api/v1/traces/:traceId/stats
- * Get span statistics for a trace
+ * @swagger
+ * /traces/{traceId}/stats:
+ *   get:
+ *     summary: Get span statistics for a trace
+ *     description: |
+ *       Returns aggregated statistics about spans within a trace,
+ *       including counts by type, status, and latency metrics.
+ *     tags: [Traces]
+ *     parameters:
+ *       - in: path
+ *         name: traceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: The trace ID
+ *     responses:
+ *       200:
+ *         description: Span statistics
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     trace_id:
+ *                       type: string
+ *                     total_spans:
+ *                       type: integer
+ *                     by_type:
+ *                       type: object
+ *                       additionalProperties:
+ *                         type: integer
+ *                     by_status:
+ *                       type: object
+ *                       additionalProperties:
+ *                         type: integer
+ *                     avg_duration_ms:
+ *                       type: number
+ *                     max_depth:
+ *                       type: integer
+ *       404:
+ *         description: Trace not found
  */
 traceRouter.get('/traces/:traceId/stats', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -392,8 +840,51 @@ traceRouter.get('/traces/:traceId/stats', async (req: Request, res: Response, ne
 });
 
 /**
- * GET /api/v1/traces/:traceId/validate
- * Validate trace hierarchy
+ * @swagger
+ * /traces/{traceId}/validate:
+ *   get:
+ *     summary: Validate trace hierarchy
+ *     description: |
+ *       Validates the span hierarchy within a trace, checking for
+ *       orphaned spans, circular references, and other issues.
+ *     tags: [Traces]
+ *     parameters:
+ *       - in: path
+ *         name: traceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: The trace ID
+ *     responses:
+ *       200:
+ *         description: Validation results
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     valid:
+ *                       type: boolean
+ *                     issues:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           type:
+ *                             type: string
+ *                           span_id:
+ *                             type: string
+ *                           message:
+ *                             type: string
+ *       404:
+ *         description: Trace not found
  */
 traceRouter.get('/traces/:traceId/validate', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -421,8 +912,54 @@ traceRouter.get('/traces/:traceId/validate', async (req: Request, res: Response,
 });
 
 /**
- * GET /api/v1/traces/:traceId/spans
- * Get paginated spans for a trace (useful for large traces)
+ * @swagger
+ * /traces/{traceId}/spans:
+ *   get:
+ *     summary: Get paginated spans for a trace
+ *     description: |
+ *       Retrieves spans for a trace with pagination. Useful for large traces
+ *       where loading all spans at once would be too slow.
+ *     tags: [Spans]
+ *     parameters:
+ *       - in: path
+ *         name: traceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: The trace ID
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 100
+ *           maximum: 1000
+ *         description: Maximum number of spans to return
+ *       - in: query
+ *         name: offset
+ *         schema:
+ *           type: integer
+ *           default: 0
+ *         description: Number of spans to skip
+ *     responses:
+ *       200:
+ *         description: Paginated spans
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Span'
+ *                 pagination:
+ *                   $ref: '#/components/schemas/Pagination'
+ *       404:
+ *         description: Trace not found
  */
 traceRouter.get('/traces/:traceId/spans', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -458,8 +995,46 @@ traceRouter.get('/traces/:traceId/spans', async (req: Request, res: Response, ne
 });
 
 /**
- * GET /api/v1/spans/:spanId/children
- * Get child spans (for lazy loading deep hierarchies)
+ * @swagger
+ * /spans/{spanId}/children:
+ *   get:
+ *     summary: Get child spans
+ *     description: |
+ *       Retrieves immediate child spans of a parent span.
+ *       Useful for lazy loading deep hierarchies.
+ *     tags: [Spans]
+ *     parameters:
+ *       - in: path
+ *         name: spanId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: The parent span ID
+ *       - in: query
+ *         name: trace_id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: The trace ID
+ *     responses:
+ *       200:
+ *         description: Child spans
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Span'
+ *       400:
+ *         description: Missing trace_id parameter
  */
 traceRouter.get('/spans/:spanId/children', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -496,8 +1071,66 @@ const ParseLLMResponseSchema = z.object({
 });
 
 /**
- * POST /api/v1/llm/parse
- * Parse an LLM response and extract usage metrics
+ * @swagger
+ * /llm/parse:
+ *   post:
+ *     summary: Parse an LLM response
+ *     description: |
+ *       Parses a raw LLM response from any supported provider and extracts
+ *       standardized fields like model, tokens, content, and tool calls.
+ *       
+ *       Automatically detects the provider if not specified.
+ *     tags: [LLM]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [response]
+ *             properties:
+ *               response:
+ *                 type: object
+ *                 description: Raw LLM response object
+ *               provider:
+ *                 type: string
+ *                 enum: [openai, anthropic, google, azure, custom]
+ *                 description: Override automatic provider detection
+ *               calculate_cost:
+ *                 type: boolean
+ *                 default: true
+ *                 description: Whether to calculate cost breakdown
+ *           example:
+ *             response:
+ *               id: "chatcmpl-abc123"
+ *               model: "gpt-4-turbo"
+ *               choices:
+ *                 - message:
+ *                     role: "assistant"
+ *                     content: "Hello!"
+ *               usage:
+ *                 prompt_tokens: 10
+ *                 completion_tokens: 5
+ *                 total_tokens: 15
+ *             calculate_cost: true
+ *     responses:
+ *       200:
+ *         description: Parsed response with optional cost breakdown
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     parsed:
+ *                       $ref: '#/components/schemas/ParsedLLMResponse'
+ *                     cost:
+ *                       $ref: '#/components/schemas/CostBreakdown'
  */
 traceRouter.post('/llm/parse', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -561,8 +1194,68 @@ const CountTokensSchema = z.object({
 });
 
 /**
- * POST /api/v1/llm/tokens
- * Count tokens for text or messages
+ * @swagger
+ * /llm/tokens:
+ *   post:
+ *     summary: Count tokens for text or messages
+ *     description: |
+ *       Counts tokens using tiktoken for accurate results, with fallback
+ *       to estimation if the model's tokenizer isn't available.
+ *       
+ *       Supports both plain text and chat message arrays.
+ *     tags: [LLM]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               text:
+ *                 type: string
+ *                 description: Plain text to count tokens for
+ *               messages:
+ *                 type: array
+ *                 description: Chat messages to count tokens for
+ *                 items:
+ *                   type: object
+ *                   properties:
+ *                     role:
+ *                       type: string
+ *                       enum: [system, user, assistant, function, tool]
+ *                     content:
+ *                       type: string
+ *               model:
+ *                 type: string
+ *                 default: gpt-4
+ *                 description: Model to use for tokenization
+ *           example:
+ *             text: "Hello, how are you doing today?"
+ *             model: "gpt-4-turbo"
+ *     responses:
+ *       200:
+ *         description: Token count result
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     token_count:
+ *                       type: integer
+ *                       example: 8
+ *                     model:
+ *                       type: string
+ *                       example: gpt-4-turbo
+ *                     method:
+ *                       type: string
+ *                       enum: [tiktoken, estimation]
+ *                       example: tiktoken
  */
 traceRouter.post('/llm/tokens', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -631,8 +1324,48 @@ const CalculateCostSchema = z.object({
 });
 
 /**
- * POST /api/v1/llm/cost
- * Calculate cost for token usage
+ * @swagger
+ * /llm/cost:
+ *   post:
+ *     summary: Calculate cost for token usage
+ *     description: |
+ *       Calculates the cost breakdown for a given model and token counts.
+ *       Uses the latest pricing data for all supported models.
+ *     tags: [LLM]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [model, input_tokens, output_tokens]
+ *             properties:
+ *               model:
+ *                 type: string
+ *                 example: gpt-4-turbo
+ *               input_tokens:
+ *                 type: integer
+ *                 example: 1000
+ *               output_tokens:
+ *                 type: integer
+ *                 example: 500
+ *               cached_input_tokens:
+ *                 type: integer
+ *                 default: 0
+ *                 description: Number of tokens from prompt cache
+ *     responses:
+ *       200:
+ *         description: Cost breakdown
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   $ref: '#/components/schemas/CostBreakdown'
  */
 traceRouter.post('/llm/cost', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -661,8 +1394,44 @@ traceRouter.post('/llm/cost', async (req: Request, res: Response, next: NextFunc
 });
 
 /**
- * POST /api/v1/llm/detect
- * Detect LLM provider from response
+ * @swagger
+ * /llm/detect:
+ *   post:
+ *     summary: Detect LLM provider from response
+ *     description: |
+ *       Analyzes an LLM response object and detects which provider it came from
+ *       based on the response structure.
+ *     tags: [LLM]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             description: Raw LLM response object
+ *           example:
+ *             id: "chatcmpl-abc123"
+ *             object: "chat.completion"
+ *             model: "gpt-4-turbo"
+ *             choices: []
+ *     responses:
+ *       200:
+ *         description: Detected provider
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     provider:
+ *                       type: string
+ *                       enum: [openai, anthropic, google, azure, unknown]
+ *                       example: openai
  */
 traceRouter.post('/llm/detect', async (req: Request, res: Response, next: NextFunction) => {
   try {

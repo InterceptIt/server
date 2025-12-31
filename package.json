@@ -32,7 +32,9 @@
     "pino-pretty": "^11.2.0",
     "dotenv": "^16.4.5",
     "amqplib": "^0.10.4",
-    "tiktoken": "^1.0.17"
+    "tiktoken": "^1.0.17",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
@@ -41,6 +43,8 @@
     "@types/compression": "^1.7.5",
     "@types/uuid": "^10.0.0",
     "@types/amqplib": "^0.10.5",
+    "@types/swagger-jsdoc": "^6.0.4",
+    "@types/swagger-ui-express": "^4.1.6",
     "typescript": "^5.5.0",
     "tsx": "^4.15.0",
     "eslint": "^8.57.0",

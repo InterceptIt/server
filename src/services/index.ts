@@ -62,3 +62,28 @@ export type {
 // LLM Analytics
 export { LLMAnalyticsService } from './llm-analytics.service.js';
 
+// RAG Services
+export {
+  RAGService,
+  createRetrievalSpan,
+  createRerankingSpan,
+  createEmbeddingSpan,
+  logDecision,
+  logThought,
+  logChainOfThought,
+  RAGAnalyticsService,
+} from './rag/index.js';
+export type {
+  RetrievalSpanInput,
+  RerankingSpanInput,
+  EmbeddingSpanInput,
+  DecisionInput,
+  ThoughtInput,
+  ChainOfThoughtInput,
+  RAGPipelineStats,
+  RetrievalStats,
+  CacheStats,
+  RerankingStats,
+  VectorDBStats,
+} from './rag/index.js';
+

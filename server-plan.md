@@ -888,12 +888,12 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 #### Week 11-12: RAG Pipeline Tracing
 
 **Backend Deliverables:**
-- [ ] Retrieval span schema (query, documents, scores)
-- [ ] Vector DB call logging
-- [ ] Cache hit/miss tracking
-- [ ] Reranking step capture
-- [ ] Decision point logging
-- [ ] Chain-of-thought capture
+- [x] Retrieval span schema (query, documents, scores) ✅
+- [x] Vector DB call logging ✅
+- [x] Cache hit/miss tracking ✅
+- [x] Reranking step capture ✅
+- [x] Decision point logging ✅
+- [x] Chain-of-thought capture ✅
 
 **Success Criteria:**
 - ✅ Full RAG pipeline visibility

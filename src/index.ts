@@ -7,6 +7,7 @@ import { httpLogger, logger } from './lib/logger.js';
 import { healthRouter } from './routes/health.js';
 import { traceRouter } from './routes/traces.js';
 import { analyticsRouter } from './routes/analytics.js';
+import { ragRouter } from './routes/rag.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { authMiddleware } from './middleware/auth.js';
 import { startBufferService, stopBufferService, rabbitmqService } from './services/index.js';
@@ -44,6 +45,7 @@ function createApp() {
   app.use('/api/v1', healthRouter);
   app.use('/api/v1', traceRouter);
   app.use('/api/v1/analytics', analyticsRouter);
+  app.use('/api/v1/rag', ragRouter);
 
   // Error handling
   app.use(notFoundHandler);

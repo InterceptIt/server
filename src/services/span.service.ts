@@ -85,6 +85,8 @@ export class SpanService {
       output: '',
       input_ref: null,
       output_ref: null,
+      
+      // LLM fields
       model: input.model ?? null,
       provider: input.provider ?? null,
       prompt_tokens: 0,
@@ -95,11 +97,29 @@ export class SpanService {
       max_tokens: input.max_tokens ?? null,
       top_p: input.top_p ?? null,
       tool_calls: '[]',
+      
+      // Retrieval fields
       retrieval_query: null,
       retrieval_results: '[]',
+      vector_db: input.vector_db ?? null,
+      collection: input.collection ?? null,
+      top_k: input.top_k ?? null,
+      cache_hit: null,
+      cache_key: null,
+      
+      // Reranking fields
+      reranking_model: input.reranking_model ?? null,
+      reranked_results: '[]',
+      
+      // Embedding fields
+      embedding_model: null,
+      embedding_dimensions: null,
+      
+      // Error fields
       error_type: null,
       error_message: null,
       error_stack: null,
+      
       metadata: JSON.stringify(input.metadata ?? {}),
       created_at: now.toISOString(),
     };
@@ -206,6 +226,55 @@ export class SpanService {
     if (input.retrieval_results) {
       setClauses.push('retrieval_results = {retrieval_results:String}');
       params['retrieval_results'] = JSON.stringify(input.retrieval_results);
+    }
+
+    // Vector DB fields
+    if (input.vector_db) {
+      setClauses.push('vector_db = {vector_db:String}');
+      params['vector_db'] = input.vector_db;
+    }
+
+    if (input.collection) {
+      setClauses.push('collection = {collection:String}');
+      params['collection'] = input.collection;
+    }
+
+    if (input.top_k !== undefined) {
+      setClauses.push('top_k = {top_k:UInt16}');
+      params['top_k'] = input.top_k;
+    }
+
+    // Cache tracking
+    if (input.cache_hit !== undefined) {
+      setClauses.push('cache_hit = {cache_hit:Bool}');
+      params['cache_hit'] = input.cache_hit;
+    }
+
+    if (input.cache_key) {
+      setClauses.push('cache_key = {cache_key:String}');
+      params['cache_key'] = input.cache_key;
+    }
+
+    // Reranking fields
+    if (input.reranking_model) {
+      setClauses.push('reranking_model = {reranking_model:String}');
+      params['reranking_model'] = input.reranking_model;
+    }
+
+    if (input.reranked_results) {
+      setClauses.push('reranked_results = {reranked_results:String}');
+      params['reranked_results'] = JSON.stringify(input.reranked_results);
+    }
+
+    // Embedding fields
+    if (input.embedding_model) {
+      setClauses.push('embedding_model = {embedding_model:String}');
+      params['embedding_model'] = input.embedding_model;
+    }
+
+    if (input.embedding_dimensions !== undefined) {
+      setClauses.push('embedding_dimensions = {embedding_dimensions:UInt16}');
+      params['embedding_dimensions'] = input.embedding_dimensions;
     }
 
     // Error information
@@ -665,6 +734,8 @@ export class SpanService {
       output: String(row['output'] ?? ''),
       input_ref: row['input_ref'] ? String(row['input_ref']) : null,
       output_ref: row['output_ref'] ? String(row['output_ref']) : null,
+      
+      // LLM fields
       model: row['model'] ? String(row['model']) : null,
       provider: row['provider'] ? String(row['provider']) : null,
       prompt_tokens: Number(row['prompt_tokens']),
@@ -675,11 +746,31 @@ export class SpanService {
       max_tokens: row['max_tokens'] !== null ? Number(row['max_tokens']) : null,
       top_p: row['top_p'] !== null ? Number(row['top_p']) : null,
       tool_calls: typeof row['tool_calls'] === 'string' ? JSON.parse(row['tool_calls']) : [],
+      
+      // Retrieval fields
       retrieval_query: row['retrieval_query'] ? String(row['retrieval_query']) : null,
       retrieval_results: typeof row['retrieval_results'] === 'string' ? JSON.parse(row['retrieval_results']) : [],
+      vector_db: row['vector_db'] ? String(row['vector_db']) : null,
+      collection: row['collection'] ? String(row['collection']) : null,
+      top_k: row['top_k'] !== null && row['top_k'] !== undefined ? Number(row['top_k']) : null,
+      cache_hit: row['cache_hit'] !== null && row['cache_hit'] !== undefined ? Boolean(row['cache_hit']) : null,
+      cache_key: row['cache_key'] ? String(row['cache_key']) : null,
+      
+      // Reranking fields
+      reranking_model: row['reranking_model'] ? String(row['reranking_model']) : null,
+      reranked_results: typeof row['reranked_results'] === 'string' ? JSON.parse(row['reranked_results']) : [],
+      
+      // Embedding fields
+      embedding_model: row['embedding_model'] ? String(row['embedding_model']) : null,
+      embedding_dimensions: row['embedding_dimensions'] !== null && row['embedding_dimensions'] !== undefined 
+        ? Number(row['embedding_dimensions']) 
+        : null,
+      
+      // Error fields
       error_type: row['error_type'] ? String(row['error_type']) : null,
       error_message: row['error_message'] ? String(row['error_message']) : null,
       error_stack: row['error_stack'] ? String(row['error_stack']) : null,
+      
       metadata: typeof row['metadata'] === 'string' ? JSON.parse(row['metadata']) : {},
       created_at: new Date(String(row['created_at'])),
     };

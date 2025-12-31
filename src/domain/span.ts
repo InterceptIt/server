@@ -10,6 +10,7 @@ export const SpanType = {
   EMBEDDING: 'embedding',
   AGENT: 'agent',
   CHAIN: 'chain',
+  RERANKING: 'reranking',
   CUSTOM: 'custom',
 } as const;
 
@@ -28,13 +29,44 @@ export const SpanStatus = {
 export type SpanStatus = (typeof SpanStatus)[keyof typeof SpanStatus];
 
 /**
+ * Retrieved document schema
+ */
+export const RetrievedDocumentSchema = z.object({
+  document_id: z.string(),
+  content: z.string(),
+  score: z.number(),
+  metadata: z.record(z.unknown()).optional(),
+  // Additional retrieval metadata
+  chunk_index: z.number().int().optional(),
+  source: z.string().optional(),
+  embedding_model: z.string().optional(),
+});
+
+export type RetrievedDocument = z.infer<typeof RetrievedDocumentSchema>;
+
+/**
+ * Reranked document schema (includes original and reranked scores)
+ */
+export const RerankedDocumentSchema = z.object({
+  document_id: z.string(),
+  content: z.string(),
+  original_score: z.number(),
+  reranked_score: z.number(),
+  original_rank: z.number().int(),
+  reranked_rank: z.number().int(),
+  metadata: z.record(z.unknown()).optional(),
+});
+
+export type RerankedDocument = z.infer<typeof RerankedDocumentSchema>;
+
+/**
  * Span creation schema (from API request)
  */
 export const CreateSpanSchema = z.object({
   span_id: z.string().uuid().optional(),
   parent_span_id: z.string().uuid().optional(),
   name: z.string().min(1).max(255),
-  type: z.enum(['llm', 'tool', 'retrieval', 'embedding', 'agent', 'chain', 'custom']).optional().default('custom'),
+  type: z.enum(['llm', 'tool', 'retrieval', 'embedding', 'agent', 'chain', 'reranking', 'custom']).optional().default('custom'),
   start_time: z.string().datetime().optional(),
   input: z.unknown().optional(),
   metadata: z.record(z.unknown()).optional().default({}),
@@ -45,6 +77,14 @@ export const CreateSpanSchema = z.object({
   temperature: z.number().min(0).max(2).optional(),
   max_tokens: z.number().int().positive().optional(),
   top_p: z.number().min(0).max(1).optional(),
+  
+  // Retrieval-specific fields (for type='retrieval')
+  vector_db: z.enum(['pinecone', 'weaviate', 'chroma', 'qdrant', 'milvus', 'pgvector', 'custom']).optional(),
+  collection: z.string().max(255).optional(),
+  top_k: z.number().int().positive().max(1000).optional(),
+  
+  // Reranking-specific fields (for type='reranking')
+  reranking_model: z.string().max(64).optional(),
 });
 
 export type CreateSpanInput = z.infer<typeof CreateSpanSchema>;
@@ -71,14 +111,26 @@ export const UpdateSpanSchema = z.object({
     result: z.unknown().optional(),
   })).optional(),
   
-  // Retrieval results
+  // Retrieval results (enhanced)
   retrieval_query: z.string().optional(),
-  retrieval_results: z.array(z.object({
-    document_id: z.string(),
-    content: z.string(),
-    score: z.number(),
-    metadata: z.record(z.unknown()).optional(),
-  })).optional(),
+  retrieval_results: z.array(RetrievedDocumentSchema).optional(),
+  
+  // Vector DB specific
+  vector_db: z.enum(['pinecone', 'weaviate', 'chroma', 'qdrant', 'milvus', 'pgvector', 'custom']).optional(),
+  collection: z.string().max(255).optional(),
+  top_k: z.number().int().positive().max(1000).optional(),
+  
+  // Cache tracking
+  cache_hit: z.boolean().optional(),
+  cache_key: z.string().max(512).optional(),
+  
+  // Reranking results
+  reranking_model: z.string().max(64).optional(),
+  reranked_results: z.array(RerankedDocumentSchema).optional(),
+  
+  // Embedding specific
+  embedding_model: z.string().max(64).optional(),
+  embedding_dimensions: z.number().int().positive().optional(),
   
   // Error information
   error: z.object({
@@ -110,6 +162,8 @@ export interface Span {
   output: string;
   input_ref: string | null;
   output_ref: string | null;
+  
+  // LLM-specific fields
   model: string | null;
   provider: string | null;
   prompt_tokens: number;
@@ -120,11 +174,29 @@ export interface Span {
   max_tokens: number | null;
   top_p: number | null;
   tool_calls: unknown[];
+  
+  // Retrieval-specific fields
   retrieval_query: string | null;
-  retrieval_results: unknown[];
+  retrieval_results: RetrievedDocument[];
+  vector_db: string | null;
+  collection: string | null;
+  top_k: number | null;
+  cache_hit: boolean | null;
+  cache_key: string | null;
+  
+  // Reranking-specific fields
+  reranking_model: string | null;
+  reranked_results: RerankedDocument[];
+  
+  // Embedding-specific fields
+  embedding_model: string | null;
+  embedding_dimensions: number | null;
+  
+  // Error information
   error_type: string | null;
   error_message: string | null;
   error_stack: string | null;
+  
   metadata: Record<string, unknown>;
   created_at: Date;
 }

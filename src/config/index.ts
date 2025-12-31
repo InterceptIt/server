@@ -30,6 +30,15 @@ const configSchema = z.object({
     reconnectDelay: z.coerce.number().default(5000),
   }),
 
+  // MinIO Object Storage
+  minio: z.object({
+    enabled: z.boolean().default(true),
+    endpoint: z.string().default('http://localhost:9002'),
+    accessKey: z.string().default('minioadmin'),
+    secretKey: z.string().default('minioadmin'),
+    bucket: z.string().default('intercept-payloads'),
+  }),
+
   // Trace Buffer
   batchSize: z.coerce.number().min(1).max(1000).default(100),
   flushIntervalMs: z.coerce.number().min(1000).max(60000).default(5000),
@@ -61,6 +70,13 @@ export function loadConfig(): Config {
       exchange: process.env['RABBITMQ_EXCHANGE'],
       confirmPublish: process.env['RABBITMQ_CONFIRM_PUBLISH'] === 'true',
       reconnectDelay: process.env['RABBITMQ_RECONNECT_DELAY'],
+    },
+    minio: {
+      enabled: process.env['MINIO_ENABLED'] !== 'false',
+      endpoint: process.env['MINIO_ENDPOINT'],
+      accessKey: process.env['MINIO_ACCESS_KEY'],
+      secretKey: process.env['MINIO_SECRET_KEY'],
+      bucket: process.env['MINIO_BUCKET'],
     },
     batchSize: process.env['BATCH_SIZE'],
     flushIntervalMs: process.env['FLUSH_INTERVAL_MS'],

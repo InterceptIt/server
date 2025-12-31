@@ -9,7 +9,9 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "lint": "eslint src --ext .ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "seed": "tsx scripts/seed.ts",
+    "seed:large": "tsx scripts/seed.ts --traces=100"
   },
   "keywords": ["ai", "observability", "tracing", "llm"],
   "author": "Intercept AI",

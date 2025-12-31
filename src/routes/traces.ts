@@ -1,5 +1,11 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { TraceService, SpanService, rabbitmqService } from '../services/index.js';
+import { 
+  TraceService, 
+  SpanService, 
+  rabbitmqService,
+  GraphService,
+  getGraphCache,
+} from '../services/index.js';
 import { 
   CreateTraceSchema, 
   UpdateTraceSchema,
@@ -295,6 +301,175 @@ traceRouter.post('/spans/:spanId/events', async (req: Request, res: Response, ne
     res.status(201).json({
       success: true,
       message: 'Event creation will be implemented in the next phase',
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/v1/traces/:traceId/graph
+ * Get DAG representation of a trace
+ */
+traceRouter.get('/traces/:traceId/graph', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { traceId } = req.params;
+    const format = req.query['format'] as string | undefined;
+    
+    const projectId = getProjectId(req);
+    const traceService = new TraceService(projectId);
+    const graphService = new GraphService();
+    const cache = getGraphCache();
+
+    // Check if trace exists
+    const trace = await traceService.getById(traceId!);
+    if (!trace) {
+      throw ApiError.notFound(`Trace ${traceId} not found`);
+    }
+
+    // Try cache first, otherwise generate and cache
+    const cacheKey = `graph:${traceId}`;
+    const graph = await cache.getOrSet(cacheKey, async () => {
+      return graphService.generateGraph(traceId!);
+    });
+
+    // Format conversion if requested
+    if (format === 'dot') {
+      res.type('text/plain').send(graphService.toDotFormat(graph as any));
+      return;
+    }
+    
+    if (format === 'mermaid') {
+      res.type('text/plain').send(graphService.toMermaidFormat(graph as any));
+      return;
+    }
+
+    res.json({
+      success: true,
+      data: graph,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/v1/traces/:traceId/stats
+ * Get span statistics for a trace
+ */
+traceRouter.get('/traces/:traceId/stats', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { traceId } = req.params;
+    
+    const projectId = getProjectId(req);
+    const traceService = new TraceService(projectId);
+    const spanService = new SpanService();
+
+    // Check if trace exists
+    const trace = await traceService.getById(traceId!);
+    if (!trace) {
+      throw ApiError.notFound(`Trace ${traceId} not found`);
+    }
+
+    const stats = await spanService.getSpanStats(traceId!);
+
+    res.json({
+      success: true,
+      data: {
+        trace_id: traceId,
+        ...stats,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/v1/traces/:traceId/validate
+ * Validate trace hierarchy
+ */
+traceRouter.get('/traces/:traceId/validate', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { traceId } = req.params;
+    
+    const projectId = getProjectId(req);
+    const traceService = new TraceService(projectId);
+    const spanService = new SpanService();
+
+    // Check if trace exists
+    const trace = await traceService.getById(traceId!);
+    if (!trace) {
+      throw ApiError.notFound(`Trace ${traceId} not found`);
+    }
+
+    const validation = await spanService.validateHierarchy(traceId!);
+
+    res.json({
+      success: true,
+      data: validation,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/v1/traces/:traceId/spans
+ * Get paginated spans for a trace (useful for large traces)
+ */
+traceRouter.get('/traces/:traceId/spans', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { traceId } = req.params;
+    const limit = Math.min(Number(req.query['limit']) || 100, 1000);
+    const offset = Number(req.query['offset']) || 0;
+    
+    const projectId = getProjectId(req);
+    const traceService = new TraceService(projectId);
+    const spanService = new SpanService();
+
+    // Check if trace exists
+    const trace = await traceService.getById(traceId!);
+    if (!trace) {
+      throw ApiError.notFound(`Trace ${traceId} not found`);
+    }
+
+    const { spans, total } = await spanService.getByTraceIdPaginated(traceId!, limit, offset);
+
+    res.json({
+      success: true,
+      data: spans,
+      pagination: {
+        total,
+        limit,
+        offset,
+        has_more: offset + spans.length < total,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/v1/spans/:spanId/children
+ * Get child spans (for lazy loading deep hierarchies)
+ */
+traceRouter.get('/spans/:spanId/children', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { spanId } = req.params;
+    const traceId = req.query['trace_id'] as string;
+    
+    if (!traceId) {
+      throw ApiError.badRequest('trace_id query parameter is required');
+    }
+
+    const spanService = new SpanService();
+    const children = await spanService.getChildSpans(traceId, spanId!);
+
+    res.json({
+      success: true,
+      data: children,
     });
   } catch (error) {
     next(error);

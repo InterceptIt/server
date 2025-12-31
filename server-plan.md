@@ -810,7 +810,7 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 - [x] Trace/Span/Event data model finalized ✅
 - [x] JSON schema for payload validation (Zod) ✅
 - [x] Database indexes for common queries ✅
-- [ ] Seed data generator for testing
+- [x] Seed data generator for testing ✅
 
 #### Week 3-4: Basic Querying & Real-Time
 
@@ -833,16 +833,16 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 #### Week 5-6: Nested Spans & Tree Building
 
 **Backend Deliverables:**
-- [ ] Span hierarchy logic (parent_span_id linking)
-- [ ] Tree construction algorithm (DB rows → nested JSON)
-- [ ] Context propagation utilities
-- [ ] Distributed tracing correlation ID support
-- [ ] Span depth validation (max 100 levels)
+- [x] Span hierarchy logic (parent_span_id linking) ✅
+- [x] Tree construction algorithm (DB rows → nested JSON) ✅
+- [x] Context propagation utilities ✅
+- [x] Distributed tracing correlation ID support ✅
+- [x] Span depth validation (max 100 levels) ✅
 
 **Data Engineering Deliverables:**
-- [ ] Query optimization for deep traces (1000+ spans)
-- [ ] Materialized view for trace summaries
-- [ ] Compression for large payloads
+- [x] Query optimization for deep traces (1000+ spans) ✅
+- [x] Materialized view for trace summaries ✅
+- [x] MinIO integration for large payloads ✅
 
 **Success Criteria:**
 - ✅ Create trace with 100+ nested spans
@@ -851,11 +851,11 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 #### Week 7-8: DAG Generation
 
 **Backend Deliverables:**
-- [ ] Graph generation API: `GET /traces/{id}/graph`
-- [ ] DAG format converter (tree → directed graph)
-- [ ] Edge metadata (data flow between nodes)
-- [ ] Graph caching (expensive computation)
-- [ ] Topological sort for execution order
+- [x] Graph generation API: `GET /traces/{id}/graph` ✅
+- [x] DAG format converter (tree → directed graph) ✅
+- [x] Edge metadata (data flow between nodes) ✅
+- [x] Graph caching (LRU with TTL) ✅
+- [x] Topological sort for execution order ✅
 
 **Success Criteria:**
 - ✅ Generate graph for complex agent workflows

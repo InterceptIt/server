@@ -59,10 +59,25 @@ services:
       MINIO_ROOT_PASSWORD: minioadmin
     command: server /data --console-address ":9001"
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # MinIO Bucket Setup
+  minio-setup:
+    image: minio/mc:RELEASE.2024-06-12T14-34-03Z
+    container_name: intercept-minio-setup
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set myminio http://minio:9000 minioadmin minioadmin;
+      mc mb --ignore-existing myminio/intercept-payloads;
+      mc anonymous set download myminio/intercept-payloads;
+      exit 0;
+      "
 
   # Intercept API Server
   api:
@@ -82,6 +97,10 @@ services:
       CLICKHOUSE_USERNAME: default
       CLICKHOUSE_PASSWORD: ""
       RABBITMQ_URL: amqp://intercept:intercept@rabbitmq:5672/intercept
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      MINIO_BUCKET: intercept-payloads
       LOG_LEVEL: info
     depends_on:
       clickhouse:

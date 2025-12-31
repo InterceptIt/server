@@ -216,6 +216,48 @@ AS SELECT
 FROM traces
 GROUP BY hour, project_id, status, environment;
 
+-- Trace summary view (aggregated span statistics per trace)
+CREATE MATERIALIZED VIEW IF NOT EXISTS mv_trace_summaries
+ENGINE = ReplacingMergeTree()
+PARTITION BY toYYYYMM(start_time)
+ORDER BY (trace_id)
+AS SELECT
+    trace_id,
+    min(start_time) AS start_time,
+    max(end_time) AS end_time,
+    count() AS span_count,
+    max(level) AS max_depth,
+    countIf(type = 'llm') AS llm_span_count,
+    countIf(type = 'tool') AS tool_span_count,
+    countIf(type = 'retrieval') AS retrieval_span_count,
+    countIf(type = 'agent') AS agent_span_count,
+    countIf(status = 'error') AS error_span_count,
+    sum(total_tokens) AS total_tokens,
+    sum(prompt_tokens) AS total_prompt_tokens,
+    sum(completion_tokens) AS total_completion_tokens,
+    sum(cost) AS total_cost,
+    sum(duration_ms) AS total_span_duration_ms,
+    avg(duration_ms) AS avg_span_duration_ms,
+    max(duration_ms) AS max_span_duration_ms,
+    groupArray(DISTINCT model) AS models_used,
+    groupArray(DISTINCT provider) AS providers_used
+FROM spans
+GROUP BY trace_id;
+
+-- Span hierarchy summary (parent-child relationship counts)
+CREATE MATERIALIZED VIEW IF NOT EXISTS mv_span_hierarchy
+ENGINE = SummingMergeTree()
+PARTITION BY toYYYYMM(created_at)
+ORDER BY (trace_id, parent_span_id)
+AS SELECT
+    trace_id,
+    parent_span_id,
+    count() AS child_count,
+    min(created_at) AS created_at
+FROM spans
+WHERE parent_span_id IS NOT NULL
+GROUP BY trace_id, parent_span_id;
+
 -- ============================================
 -- INDEXES FOR COMMON QUERIES
 -- ============================================

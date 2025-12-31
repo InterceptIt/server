@@ -7,15 +7,65 @@ import {
   SpanWithChildren,
 } from '../domain/span.js';
 import { logger } from '../lib/logger.js';
+import { ApiError } from '../middleware/error.js';
+
+/**
+ * Maximum allowed span depth to prevent stack overflow
+ */
+const MAX_SPAN_DEPTH = 100;
+
+/**
+ * Graph node for DAG representation
+ */
+export interface GraphNode {
+  id: string;
+  name: string;
+  type: string;
+  status: string;
+  duration_ms: number;
+  level: number;
+  metadata: Record<string, unknown>;
+}
+
+/**
+ * Graph edge for DAG representation
+ */
+export interface GraphEdge {
+  source: string;
+  target: string;
+  type: 'parent' | 'data_flow';
+  metadata?: Record<string, unknown>;
+}
+
+/**
+ * DAG representation of a trace
+ */
+export interface TraceGraph {
+  trace_id: string;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  root_nodes: string[];
+  leaf_nodes: string[];
+  execution_order: string[];
+  depth: number;
+  width: number;
+}
 
 /**
  * Span Service - handles span CRUD operations
  */
 export class SpanService {
   /**
-   * Create a new span
+   * Create a new span with depth validation
    */
   async create(traceId: string, input: CreateSpanInput, level: number = 0): Promise<Span> {
+    // Validate span depth
+    if (level > MAX_SPAN_DEPTH) {
+      throw ApiError.badRequest(
+        `Span depth exceeds maximum allowed (${MAX_SPAN_DEPTH}). Consider flattening your trace structure.`
+      );
+    }
+
     const now = new Date();
     const spanId = input.span_id ?? uuidv4();
 
@@ -249,6 +299,325 @@ export class SpanService {
     }
 
     return roots;
+  }
+
+  /**
+   * Generate DAG graph representation of a trace
+   */
+  async generateGraph(traceId: string): Promise<TraceGraph> {
+    const spans = await this.getByTraceId(traceId);
+    
+    if (spans.length === 0) {
+      throw ApiError.notFound(`No spans found for trace ${traceId}`);
+    }
+
+    const nodes: GraphNode[] = [];
+    const edges: GraphEdge[] = [];
+    const rootNodes: string[] = [];
+    const leafNodes: string[] = [];
+    const childrenMap = new Map<string, string[]>();
+
+    // Build nodes and collect parent-child relationships
+    for (const span of spans) {
+      nodes.push({
+        id: span.span_id,
+        name: span.name,
+        type: span.type,
+        status: span.status,
+        duration_ms: span.duration_ms,
+        level: span.level,
+        metadata: {
+          model: span.model,
+          provider: span.provider,
+          total_tokens: span.total_tokens,
+          cost: span.cost,
+        },
+      });
+
+      // Track parent-child relationships
+      if (span.parent_span_id) {
+        edges.push({
+          source: span.parent_span_id,
+          target: span.span_id,
+          type: 'parent',
+        });
+
+        const children = childrenMap.get(span.parent_span_id) ?? [];
+        children.push(span.span_id);
+        childrenMap.set(span.parent_span_id, children);
+      } else {
+        rootNodes.push(span.span_id);
+      }
+    }
+
+    // Find leaf nodes (no children)
+    for (const span of spans) {
+      if (!childrenMap.has(span.span_id)) {
+        leafNodes.push(span.span_id);
+      }
+    }
+
+    // Calculate execution order (topological sort)
+    const executionOrder = this.topologicalSort(spans);
+
+    // Calculate graph dimensions
+    const depth = Math.max(...spans.map(s => s.level)) + 1;
+    const width = this.calculateGraphWidth(spans);
+
+    return {
+      trace_id: traceId,
+      nodes,
+      edges,
+      root_nodes: rootNodes,
+      leaf_nodes: leafNodes,
+      execution_order: executionOrder,
+      depth,
+      width,
+    };
+  }
+
+  /**
+   * Topological sort of spans based on start time and dependencies
+   */
+  private topologicalSort(spans: Span[]): string[] {
+    const visited = new Set<string>();
+    const result: string[] = [];
+    const spanMap = new Map(spans.map(s => [s.span_id, s]));
+
+    const visit = (spanId: string) => {
+      if (visited.has(spanId)) return;
+      visited.add(spanId);
+
+      const span = spanMap.get(spanId);
+      if (span?.parent_span_id && spanMap.has(span.parent_span_id)) {
+        visit(span.parent_span_id);
+      }
+
+      result.push(spanId);
+    };
+
+    // Sort by start time first, then do topological sort
+    const sortedSpans = [...spans].sort((a, b) => 
+      a.start_time.getTime() - b.start_time.getTime()
+    );
+
+    for (const span of sortedSpans) {
+      visit(span.span_id);
+    }
+
+    return result;
+  }
+
+  /**
+   * Calculate maximum width (concurrent spans) at any level
+   */
+  private calculateGraphWidth(spans: Span[]): number {
+    const levelCounts = new Map<number, number>();
+    
+    for (const span of spans) {
+      const count = levelCounts.get(span.level) ?? 0;
+      levelCounts.set(span.level, count + 1);
+    }
+
+    return Math.max(...levelCounts.values(), 0);
+  }
+
+  /**
+   * Get span count by trace (optimized query for large traces)
+   */
+  async getSpanCount(traceId: string): Promise<number> {
+    const sql = `
+      SELECT count() as count
+      FROM spans
+      WHERE trace_id = {trace_id:UUID}
+    `;
+
+    const results = await query<{ count: number }>(sql, { trace_id: traceId });
+    return results[0]?.count ?? 0;
+  }
+
+  /**
+   * Get span statistics for a trace
+   */
+  async getSpanStats(traceId: string): Promise<{
+    total_spans: number;
+    max_depth: number;
+    llm_spans: number;
+    tool_spans: number;
+    retrieval_spans: number;
+    error_spans: number;
+    total_duration_ms: number;
+    total_tokens: number;
+    total_cost: number;
+  }> {
+    const sql = `
+      SELECT 
+        count() as total_spans,
+        max(level) as max_depth,
+        countIf(type = 'llm') as llm_spans,
+        countIf(type = 'tool') as tool_spans,
+        countIf(type = 'retrieval') as retrieval_spans,
+        countIf(status = 'error') as error_spans,
+        sum(duration_ms) as total_duration_ms,
+        sum(total_tokens) as total_tokens,
+        sum(cost) as total_cost
+      FROM spans
+      WHERE trace_id = {trace_id:UUID}
+    `;
+
+    const results = await query<{
+      total_spans: number;
+      max_depth: number;
+      llm_spans: number;
+      tool_spans: number;
+      retrieval_spans: number;
+      error_spans: number;
+      total_duration_ms: number;
+      total_tokens: number;
+      total_cost: number;
+    }>(sql, { trace_id: traceId });
+
+    return results[0] ?? {
+      total_spans: 0,
+      max_depth: 0,
+      llm_spans: 0,
+      tool_spans: 0,
+      retrieval_spans: 0,
+      error_spans: 0,
+      total_duration_ms: 0,
+      total_tokens: 0,
+      total_cost: 0,
+    };
+  }
+
+  /**
+   * Get paginated spans for large traces
+   */
+  async getByTraceIdPaginated(
+    traceId: string, 
+    limit: number = 100, 
+    offset: number = 0
+  ): Promise<{ spans: Span[]; total: number }> {
+    const countSql = `
+      SELECT count() as count
+      FROM spans
+      WHERE trace_id = {trace_id:UUID}
+    `;
+
+    const countResults = await query<{ count: number }>(countSql, { trace_id: traceId });
+    const total = countResults[0]?.count ?? 0;
+
+    const sql = `
+      SELECT *
+      FROM spans
+      WHERE trace_id = {trace_id:UUID}
+      ORDER BY start_time ASC
+      LIMIT {limit:UInt32} OFFSET {offset:UInt32}
+    `;
+
+    const results = await query<Record<string, unknown>>(sql, { 
+      trace_id: traceId,
+      limit,
+      offset,
+    });
+
+    return {
+      spans: results.map((r) => this.mapToSpan(r)),
+      total,
+    };
+  }
+
+  /**
+   * Get spans by parent (for lazy loading)
+   */
+  async getChildSpans(traceId: string, parentSpanId: string): Promise<Span[]> {
+    const sql = `
+      SELECT *
+      FROM spans
+      WHERE trace_id = {trace_id:UUID} AND parent_span_id = {parent_span_id:UUID}
+      ORDER BY start_time ASC
+    `;
+
+    const results = await query<Record<string, unknown>>(sql, { 
+      trace_id: traceId,
+      parent_span_id: parentSpanId,
+    });
+
+    return results.map((r) => this.mapToSpan(r));
+  }
+
+  /**
+   * Validate span hierarchy (check for cycles)
+   */
+  async validateHierarchy(traceId: string): Promise<{ valid: boolean; errors: string[] }> {
+    const spans = await this.getByTraceId(traceId);
+    const errors: string[] = [];
+    const spanIds = new Set(spans.map(s => s.span_id));
+
+    for (const span of spans) {
+      // Check if parent exists
+      if (span.parent_span_id && !spanIds.has(span.parent_span_id)) {
+        errors.push(`Span ${span.span_id} references non-existent parent ${span.parent_span_id}`);
+      }
+
+      // Check for depth violations
+      if (span.level > MAX_SPAN_DEPTH) {
+        errors.push(`Span ${span.span_id} exceeds maximum depth of ${MAX_SPAN_DEPTH}`);
+      }
+    }
+
+    // Check for cycles
+    const cycleCheck = this.detectCycles(spans);
+    if (cycleCheck.hasCycle) {
+      errors.push(`Cycle detected in span hierarchy: ${cycleCheck.cycle.join(' -> ')}`);
+    }
+
+    return {
+      valid: errors.length === 0,
+      errors,
+    };
+  }
+
+  /**
+   * Detect cycles in span hierarchy
+   */
+  private detectCycles(spans: Span[]): { hasCycle: boolean; cycle: string[] } {
+    const spanMap = new Map(spans.map(s => [s.span_id, s]));
+    const visited = new Set<string>();
+    const recursionStack = new Set<string>();
+    const path: string[] = [];
+
+    const hasCycle = (spanId: string): boolean => {
+      visited.add(spanId);
+      recursionStack.add(spanId);
+      path.push(spanId);
+
+      const span = spanMap.get(spanId);
+      if (span?.parent_span_id) {
+        if (!visited.has(span.parent_span_id)) {
+          if (hasCycle(span.parent_span_id)) {
+            return true;
+          }
+        } else if (recursionStack.has(span.parent_span_id)) {
+          path.push(span.parent_span_id);
+          return true;
+        }
+      }
+
+      recursionStack.delete(spanId);
+      path.pop();
+      return false;
+    };
+
+    for (const span of spans) {
+      if (!visited.has(span.span_id)) {
+        if (hasCycle(span.span_id)) {
+          return { hasCycle: true, cycle: path };
+        }
+      }
+    }
+
+    return { hasCycle: false, cycle: [] };
   }
 
   /**

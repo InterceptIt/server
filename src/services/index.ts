@@ -29,3 +29,36 @@ export {
   clearAllCaches,
 } from './cache.service.js';
 
+// LLM Services
+export {
+  OpenAIParser,
+  AnthropicParser,
+  GoogleAIParser,
+  parseOpenAIResponse,
+  parseAnthropicResponse,
+  parseGoogleAIResponse,
+  detectProvider,
+  parseLLMResponse,
+  PricingService,
+  calculateCost,
+  getModelPricing,
+  getAllPricing,
+  addCustomPricing,
+  TokenService,
+  countTokens,
+  countTokensForMessages,
+  estimateTokens,
+} from './llm/index.js';
+export type {
+  LLMResponse,
+  ParsedLLMResponse,
+  ToolCall,
+  LLMUsage,
+  LLMMessage,
+  ModelPricing,
+  CostBreakdown,
+} from './llm/index.js';
+
+// LLM Analytics
+export { LLMAnalyticsService } from './llm-analytics.service.js';
+

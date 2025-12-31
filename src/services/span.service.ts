@@ -8,6 +8,7 @@ import {
 } from '../domain/span.js';
 import { logger } from '../lib/logger.js';
 import { ApiError } from '../middleware/error.js';
+import { calculateCost } from './llm/pricing.service.js';
 
 /**
  * Maximum allowed span depth to prevent stack overflow
@@ -112,6 +113,7 @@ export class SpanService {
 
   /**
    * Update an existing span (complete it)
+   * Automatically calculates cost if tokens are provided but cost is not
    */
   async update(spanId: string, traceId: string, input: UpdateSpanInput): Promise<{ tokens: number; cost: number }> {
     const setClauses: string[] = [];
@@ -119,6 +121,8 @@ export class SpanService {
 
     let totalTokens = 0;
     let totalCost = 0;
+    let promptTokens = 0;
+    let completionTokens = 0;
 
     if (input.status) {
       setClauses.push('status = {status:String}');
@@ -141,12 +145,14 @@ export class SpanService {
     if (input.prompt_tokens !== undefined) {
       setClauses.push('prompt_tokens = {prompt_tokens:UInt32}');
       params['prompt_tokens'] = input.prompt_tokens;
+      promptTokens = input.prompt_tokens;
       totalTokens += input.prompt_tokens;
     }
 
     if (input.completion_tokens !== undefined) {
       setClauses.push('completion_tokens = {completion_tokens:UInt32}');
       params['completion_tokens'] = input.completion_tokens;
+      completionTokens = input.completion_tokens;
       totalTokens += input.completion_tokens;
     }
 
@@ -159,10 +165,30 @@ export class SpanService {
       params['total_tokens'] = totalTokens;
     }
 
+    // Cost calculation: if cost not provided but tokens are, auto-calculate
     if (input.cost !== undefined) {
       setClauses.push('cost = {cost:Decimal64(8)}');
       params['cost'] = input.cost;
       totalCost = input.cost;
+    } else if (promptTokens > 0 || completionTokens > 0) {
+      // Try to auto-calculate cost if we have a model
+      // First, get the span to find the model
+      const existingSpan = await this.getById(spanId, traceId);
+      if (existingSpan?.model) {
+        try {
+          const costBreakdown = calculateCost(
+            existingSpan.model,
+            promptTokens,
+            completionTokens
+          );
+          totalCost = costBreakdown.total_cost;
+          setClauses.push('cost = {cost:Decimal64(8)}');
+          params['cost'] = totalCost;
+          logger.debug({ spanId, model: existingSpan.model, cost: totalCost }, 'Auto-calculated span cost');
+        } catch (error) {
+          logger.warn({ error, spanId, model: existingSpan.model }, 'Failed to auto-calculate cost');
+        }
+      }
     }
 
     // Tool calls

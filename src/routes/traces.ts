@@ -5,6 +5,11 @@ import {
   rabbitmqService,
   GraphService,
   getGraphCache,
+  parseLLMResponse,
+  detectProvider,
+  calculateCost,
+  countTokens,
+  estimateTokens,
 } from '../services/index.js';
 import { 
   CreateTraceSchema, 
@@ -16,6 +21,7 @@ import { CreateEventSchema } from '../domain/event.js';
 import { ApiError } from '../middleware/error.js';
 import { getProjectId } from '../middleware/auth.js';
 import { logger } from '../lib/logger.js';
+import { z } from 'zod';
 
 export const traceRouter = Router();
 
@@ -470,6 +476,209 @@ traceRouter.get('/spans/:spanId/children', async (req: Request, res: Response, n
     res.json({
       success: true,
       data: children,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// =============================================
+// LLM-SPECIFIC ENDPOINTS
+// =============================================
+
+/**
+ * Schema for LLM response parsing
+ */
+const ParseLLMResponseSchema = z.object({
+  response: z.record(z.unknown()),
+  provider: z.enum(['openai', 'anthropic', 'google', 'azure', 'custom']).optional(),
+  calculate_cost: z.boolean().optional().default(true),
+});
+
+/**
+ * POST /api/v1/llm/parse
+ * Parse an LLM response and extract usage metrics
+ */
+traceRouter.post('/llm/parse', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parseResult = ParseLLMResponseSchema.safeParse(req.body);
+    
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid request body', parseResult.error.format());
+    }
+
+    const { response, calculate_cost } = parseResult.data;
+
+    // Parse the LLM response
+    const parsed = parseLLMResponse(response);
+    
+    // Calculate cost if requested
+    let costBreakdown = null;
+    if (calculate_cost && parsed.model) {
+      costBreakdown = calculateCost(
+        parsed.model,
+        parsed.usage.prompt_tokens,
+        parsed.usage.completion_tokens,
+        parsed.usage.cache_read_input_tokens ?? 0
+      );
+    }
+
+    res.json({
+      success: true,
+      data: {
+        parsed,
+        cost: costBreakdown,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * Schema for token counting
+ */
+const CountTokensSchema = z.object({
+  text: z.string().optional(),
+  messages: z.array(z.object({
+    role: z.enum(['system', 'user', 'assistant', 'function', 'tool']),
+    content: z.string().nullable(),
+    name: z.string().optional(),
+    function_call: z.object({
+      name: z.string(),
+      arguments: z.string(),
+    }).optional(),
+    tool_calls: z.array(z.object({
+      id: z.string(),
+      type: z.string(),
+      function: z.object({
+        name: z.string(),
+        arguments: z.string(),
+      }),
+    })).optional(),
+  })).optional(),
+  model: z.string().optional().default('gpt-4'),
+});
+
+/**
+ * POST /api/v1/llm/tokens
+ * Count tokens for text or messages
+ */
+traceRouter.post('/llm/tokens', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parseResult = CountTokensSchema.safeParse(req.body);
+    
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid request body', parseResult.error.format());
+    }
+
+    const { text, messages, model } = parseResult.data;
+
+    if (!text && !messages) {
+      throw ApiError.badRequest('Either text or messages must be provided');
+    }
+
+    let tokenCount: number;
+    let method: 'tiktoken' | 'estimation';
+
+    if (messages && messages.length > 0) {
+      // Count tokens for chat messages
+      try {
+        const { countTokensForMessages } = await import('../services/llm/token.service.js');
+        tokenCount = await countTokensForMessages(messages as any, model);
+        method = 'tiktoken';
+      } catch {
+        // Fallback to estimation
+        const messageText = messages.map(m => m.content ?? '').join(' ');
+        tokenCount = estimateTokens(messageText);
+        method = 'estimation';
+      }
+    } else if (text) {
+      // Count tokens for plain text
+      try {
+        tokenCount = await countTokens(text, model);
+        method = 'tiktoken';
+      } catch {
+        tokenCount = estimateTokens(text);
+        method = 'estimation';
+      }
+    } else {
+      tokenCount = 0;
+      method = 'estimation';
+    }
+
+    res.json({
+      success: true,
+      data: {
+        token_count: tokenCount,
+        model,
+        method,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * Schema for cost calculation
+ */
+const CalculateCostSchema = z.object({
+  model: z.string(),
+  input_tokens: z.number().int().min(0),
+  output_tokens: z.number().int().min(0),
+  cached_input_tokens: z.number().int().min(0).optional().default(0),
+});
+
+/**
+ * POST /api/v1/llm/cost
+ * Calculate cost for token usage
+ */
+traceRouter.post('/llm/cost', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parseResult = CalculateCostSchema.safeParse(req.body);
+    
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid request body', parseResult.error.format());
+    }
+
+    const { model, input_tokens, output_tokens, cached_input_tokens } = parseResult.data;
+
+    const costBreakdown = calculateCost(
+      model,
+      input_tokens,
+      output_tokens,
+      cached_input_tokens
+    );
+
+    res.json({
+      success: true,
+      data: costBreakdown,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/v1/llm/detect
+ * Detect LLM provider from response
+ */
+traceRouter.post('/llm/detect', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const response = req.body;
+    
+    if (!response || typeof response !== 'object') {
+      throw ApiError.badRequest('Request body must be a JSON object');
+    }
+
+    const provider = detectProvider(response);
+
+    res.json({
+      success: true,
+      data: {
+        provider,
+      },
     });
   } catch (error) {
     next(error);

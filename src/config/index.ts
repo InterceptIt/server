@@ -17,7 +17,7 @@ const configSchema = z.object({
   clickhouse: z.object({
     host: z.string().default('localhost'),
     port: z.coerce.number().default(8123),
-    database: z.string().default('intercept'),
+    database: z.string().default('default'),
     username: z.string().default('default'),
     password: z.string().default(''),
   }),

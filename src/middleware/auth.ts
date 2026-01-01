@@ -11,6 +11,11 @@ const API_KEY_HEADER = 'x-api-key';
 const BEARER_PREFIX = 'Bearer ';
 
 /**
+ * OTEL-specific headers for authentication
+ */
+const OTEL_API_KEY_HEADER = 'x-otlp-api-key';
+
+/**
  * Project context attached to authenticated requests
  */
 export interface ProjectContext {
@@ -36,8 +41,9 @@ const PUBLIC_ROUTES = [
   '/api/v1/health',
   '/api/v1/ready',
   '/api/v1/stats',
-  '/api/docs',      // Swagger UI
-  '/api/docs.json', // OpenAPI spec
+  '/api/v1/otel/health',  // OTEL receiver health check
+  '/api/docs',            // Swagger UI
+  '/api/docs.json',       // OpenAPI spec
 ];
 
 /**
@@ -75,13 +81,22 @@ function parseApiKey(apiKey: string): ProjectContext | null {
 
 /**
  * Extract API key from request headers
- * Supports both X-API-Key header and Authorization: Bearer token
+ * Supports:
+ * - X-API-Key header (standard)
+ * - Authorization: Bearer token
+ * - X-OTLP-API-Key header (for OTEL clients)
  */
 function extractApiKey(req: Request): string | null {
   // Check X-API-Key header
   const apiKeyHeader = req.headers[API_KEY_HEADER];
   if (apiKeyHeader && typeof apiKeyHeader === 'string') {
     return apiKeyHeader;
+  }
+
+  // Check OTEL-specific header
+  const otelApiKeyHeader = req.headers[OTEL_API_KEY_HEADER];
+  if (otelApiKeyHeader && typeof otelApiKeyHeader === 'string') {
+    return otelApiKeyHeader;
   }
 
   // Check Authorization header (Bearer token)

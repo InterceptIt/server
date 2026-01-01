@@ -87,3 +87,24 @@ export type {
   VectorDBStats,
 } from './rag/index.js';
 
+// OTEL Services
+export {
+  parseOTLPJSON,
+  parseAllSpans,
+  groupSpansByTrace,
+  findRootSpans,
+  mapSpanToIntercept,
+  mapSpanCompletion,
+  mapTraceGroup,
+  mapAllTraces,
+  GenAIAttributes,
+  LLMAttributes,
+  detectProviderFromAttributes,
+  extractAIAttributes,
+  detectSpanType,
+} from './otel/index.js';
+export type {
+  MappedTrace,
+  KnownProvider,
+} from './otel/index.js';
+

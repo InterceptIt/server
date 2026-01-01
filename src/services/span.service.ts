@@ -9,6 +9,7 @@ import {
 import { logger } from '../lib/logger.js';
 import { ApiError } from '../middleware/error.js';
 import { calculateCost } from './llm/pricing.service.js';
+import { toClickHouseDateTime } from '../lib/datetime.js';
 
 /**
  * Maximum allowed span depth to prevent stack overflow
@@ -77,7 +78,7 @@ export class SpanService {
       name: input.name,
       type: input.type ?? 'custom',
       status: 'running',
-      start_time: input.start_time ?? now.toISOString(),
+      start_time: input.start_time ? toClickHouseDateTime(input.start_time) : toClickHouseDateTime(now),
       end_time: null,
       duration_ms: 0,
       level,
@@ -121,7 +122,7 @@ export class SpanService {
       error_stack: null,
       
       metadata: JSON.stringify(input.metadata ?? {}),
-      created_at: now.toISOString(),
+      created_at: toClickHouseDateTime(now),
     };
 
     await insert('spans', [span]);
@@ -150,9 +151,10 @@ export class SpanService {
     }
 
     if (input.end_time) {
-      setClauses.push('end_time = {end_time:DateTime64(9)}');
+      // Use String type and let ClickHouse parse the ISO format
+      setClauses.push('end_time = parseDateTimeBestEffort({end_time:String})');
       params['end_time'] = input.end_time;
-      setClauses.push('duration_ms = dateDiff(\'millisecond\', start_time, {end_time:DateTime64(9)})');
+      setClauses.push('duration_ms = dateDiff(\'millisecond\', start_time, parseDateTimeBestEffort({end_time:String}))');
     }
 
     if (input.output !== undefined) {

@@ -87,8 +87,8 @@ export class RAGAnalyticsService {
     const conditions: string[] = [
       'trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})',
       "type = 'retrieval'",
-      'start_time >= {start_time:DateTime64(9)}',
-      'start_time <= {end_time:DateTime64(9)}',
+      'start_time >= parseDateTimeBestEffort({start_time:String})',
+      'start_time <= parseDateTimeBestEffort({end_time:String})',
     ];
     const params: Record<string, unknown> = {
       project_id: this.projectId,
@@ -176,8 +176,8 @@ export class RAGAnalyticsService {
       WHERE 
         trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})
         AND type = 'retrieval'
-        AND start_time >= {start_time:DateTime64(9)}
-        AND start_time <= {end_time:DateTime64(9)}
+        AND start_time >= parseDateTimeBestEffort({start_time:String})
+        AND start_time <= parseDateTimeBestEffort({end_time:String})
         AND cache_hit IS NOT NULL
       GROUP BY date
       ORDER BY date DESC
@@ -226,8 +226,8 @@ export class RAGAnalyticsService {
     const conditions: string[] = [
       'trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})',
       "type = 'reranking'",
-      'start_time >= {start_time:DateTime64(9)}',
-      'start_time <= {end_time:DateTime64(9)}',
+      'start_time >= parseDateTimeBestEffort({start_time:String})',
+      'start_time <= parseDateTimeBestEffort({end_time:String})',
     ];
     const params: Record<string, unknown> = {
       project_id: this.projectId,
@@ -299,8 +299,8 @@ export class RAGAnalyticsService {
       WHERE 
         trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})
         AND type = 'retrieval'
-        AND start_time >= {start_time:DateTime64(9)}
-        AND start_time <= {end_time:DateTime64(9)}
+        AND start_time >= parseDateTimeBestEffort({start_time:String})
+        AND start_time <= parseDateTimeBestEffort({end_time:String})
         AND vector_db IS NOT NULL
       GROUP BY vector_db
       ORDER BY total_queries DESC
@@ -366,8 +366,8 @@ export class RAGAnalyticsService {
       WHERE 
         trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})
         AND type = 'retrieval'
-        AND start_time >= {start_time:DateTime64(9)}
-        AND start_time <= {end_time:DateTime64(9)}
+        AND start_time >= parseDateTimeBestEffort({start_time:String})
+        AND start_time <= parseDateTimeBestEffort({end_time:String})
     `;
 
     const params = {
@@ -422,8 +422,8 @@ export class RAGAnalyticsService {
       FROM events
       WHERE 
         trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})
-        AND timestamp >= {start_time:DateTime64(9)}
-        AND timestamp <= {end_time:DateTime64(9)}
+        AND timestamp >= parseDateTimeBestEffort({start_time:String})
+        AND timestamp <= parseDateTimeBestEffort({end_time:String})
         AND type IN ('decision', 'thought')
     `;
 
@@ -432,8 +432,8 @@ export class RAGAnalyticsService {
       FROM events
       WHERE 
         trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})
-        AND timestamp >= {start_time:DateTime64(9)}
-        AND timestamp <= {end_time:DateTime64(9)}
+        AND timestamp >= parseDateTimeBestEffort({start_time:String})
+        AND timestamp <= parseDateTimeBestEffort({end_time:String})
         AND type = 'thought'
       GROUP BY trace_id
       HAVING count() >= 2

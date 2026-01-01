@@ -10,6 +10,7 @@ import { healthRouter } from './routes/health.js';
 import { traceRouter } from './routes/traces.js';
 import { analyticsRouter } from './routes/analytics.js';
 import { ragRouter } from './routes/rag.js';
+import { otelRouter } from './routes/otel.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { authMiddleware } from './middleware/auth.js';
 import { startBufferService, stopBufferService, rabbitmqService } from './services/index.js';
@@ -77,6 +78,7 @@ function createApp() {
   app.use('/api/v1', traceRouter);
   app.use('/api/v1/analytics', analyticsRouter);
   app.use('/api/v1/rag', ragRouter);
+  app.use('/api/v1', otelRouter);  // OpenTelemetry receiver
 
   // Error handling
   app.use(notFoundHandler);
@@ -102,6 +104,7 @@ async function start() {
   const server = app.listen(config.port, config.host, () => {
     logger.info(`🚀 Intercept server running at http://${config.host}:${config.port}`);
     logger.info(`📚 API Documentation: http://${config.host}:${config.port}/api/docs`);
+    logger.info(`🔭 OTEL Receiver: http://${config.host}:${config.port}/api/v1/otel/traces`);
     logger.info(`📊 Environment: ${config.nodeEnv}`);
   });
 

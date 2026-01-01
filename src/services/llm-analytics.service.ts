@@ -155,7 +155,7 @@ export class LLMAnalyticsService {
   ): Promise<ModelUsageStats[]> {
     const conditions: string[] = [
       'trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})',
-      'start_time >= {start_time:DateTime64(9)}',
+      'start_time >= parseDateTimeBestEffort({start_time:String})',
       "type = 'llm'",
       'model IS NOT NULL',
     ];
@@ -165,7 +165,7 @@ export class LLMAnalyticsService {
     };
 
     if (endTime) {
-      conditions.push('start_time <= {end_time:DateTime64(9)}');
+      conditions.push('start_time <= parseDateTimeBestEffort({end_time:String})');
       params['end_time'] = endTime;
     }
 
@@ -174,8 +174,8 @@ export class LLMAnalyticsService {
         model,
         provider,
         count() as total_spans,
-        sum(total_tokens) as total_tokens,
-        sum(cost) as total_cost,
+        sum(total_tokens) as sum_tokens,
+        sum(cost) as sum_cost,
         avg(total_tokens) as avg_tokens_per_span,
         avg(cost) as avg_cost_per_span,
         avg(duration_ms) as avg_latency_ms,
@@ -184,7 +184,7 @@ export class LLMAnalyticsService {
       FROM spans
       WHERE ${conditions.join(' AND ')}
       GROUP BY model, provider
-      ORDER BY total_cost DESC
+      ORDER BY sum_cost DESC
     `;
 
     try {
@@ -192,8 +192,8 @@ export class LLMAnalyticsService {
         model: string;
         provider: string;
         total_spans: number;
-        total_tokens: number;
-        total_cost: number;
+        sum_tokens: number;
+        sum_cost: number;
         avg_tokens_per_span: number;
         avg_cost_per_span: number;
         avg_latency_ms: number;
@@ -205,8 +205,8 @@ export class LLMAnalyticsService {
         model: String(r.model),
         provider: String(r.provider ?? 'unknown'),
         total_spans: Number(r.total_spans),
-        total_tokens: Number(r.total_tokens),
-        total_cost: Number(r.total_cost),
+        total_tokens: Number(r.sum_tokens),
+        total_cost: Number(r.sum_cost),
         avg_tokens_per_span: Number(r.avg_tokens_per_span),
         avg_cost_per_span: Number(r.avg_cost_per_span),
         avg_latency_ms: Number(r.avg_latency_ms),
@@ -239,8 +239,8 @@ export class LLMAnalyticsService {
       FROM spans
       WHERE 
         trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})
-        AND start_time >= {start_time:DateTime64(9)}
-        AND start_time <= {end_time:DateTime64(9)}
+        AND start_time >= parseDateTimeBestEffort({start_time:String})
+        AND start_time <= parseDateTimeBestEffort({end_time:String})
         AND type = 'llm'
       GROUP BY period
       ORDER BY period ASC
@@ -290,8 +290,8 @@ export class LLMAnalyticsService {
       FROM spans
       WHERE 
         trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})
-        AND start_time >= {start_time:DateTime64(9)}
-        AND start_time <= {end_time:DateTime64(9)}
+        AND start_time >= parseDateTimeBestEffort({start_time:String})
+        AND start_time <= parseDateTimeBestEffort({end_time:String})
         AND type = 'llm'
         AND ${groupBy} IS NOT NULL
       GROUP BY ${groupBy}
@@ -353,8 +353,8 @@ export class LLMAnalyticsService {
       FROM spans
       WHERE 
         trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})
-        AND start_time >= {start_time:DateTime64(9)}
-        AND start_time <= {end_time:DateTime64(9)}
+        AND start_time >= parseDateTimeBestEffort({start_time:String})
+        AND start_time <= parseDateTimeBestEffort({end_time:String})
         AND type = 'llm'
     `;
 
@@ -363,8 +363,8 @@ export class LLMAnalyticsService {
       FROM traces
       WHERE 
         project_id = {project_id:UUID}
-        AND start_time >= {start_time:DateTime64(9)}
-        AND start_time <= {end_time:DateTime64(9)}
+        AND start_time >= parseDateTimeBestEffort({start_time:String})
+        AND start_time <= parseDateTimeBestEffort({end_time:String})
     `;
 
     const params = {
@@ -431,8 +431,8 @@ export class LLMAnalyticsService {
   }>> {
     const conditions: string[] = [
       'trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})',
-      'start_time >= {start_time:DateTime64(9)}',
-      'start_time <= {end_time:DateTime64(9)}',
+      'start_time >= parseDateTimeBestEffort({start_time:String})',
+      'start_time <= parseDateTimeBestEffort({end_time:String})',
       "type = 'llm'",
       'model IS NOT NULL',
     ];
@@ -516,8 +516,8 @@ export class LLMAnalyticsService {
       ARRAY JOIN JSONExtractArrayRaw(tool_calls) as tool_call
       WHERE 
         trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})
-        AND start_time >= {start_time:DateTime64(9)}
-        AND start_time <= {end_time:DateTime64(9)}
+        AND start_time >= parseDateTimeBestEffort({start_time:String})
+        AND start_time <= parseDateTimeBestEffort({end_time:String})
         AND type = 'tool'
       GROUP BY tool_name
       ORDER BY call_count DESC

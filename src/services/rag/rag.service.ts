@@ -13,6 +13,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { insert, query } from '../../db/clickhouse.js';
 import { logger } from '../../lib/logger.js';
+import { toClickHouseDateTime } from '../../lib/datetime.js';
 import type { RetrievedDocument, RerankedDocument } from '../../domain/span.js';
 
 /**
@@ -172,7 +173,7 @@ export class RAGService {
       name: input.name ?? `retrieval:${input.collection}`,
       type: 'retrieval',
       status: 'running',
-      start_time: now.toISOString(),
+      start_time: toClickHouseDateTime(now),
       end_time: null,
       duration_ms: 0,
       level: 0,
@@ -189,7 +190,7 @@ export class RAGService {
         ...input.metadata,
         query_embedding_dimensions: input.query_embedding?.length,
       }),
-      created_at: now.toISOString(),
+      created_at: toClickHouseDateTime(now),
     };
 
     await insert('spans', [span]);
@@ -198,7 +199,7 @@ export class RAGService {
 
     return {
       span_id: spanId,
-      start_time: now.toISOString(),
+      start_time: toClickHouseDateTime(now),
     };
   }
 
@@ -221,8 +222,8 @@ export class RAGService {
       ALTER TABLE spans
       UPDATE 
         status = 'success',
-        end_time = {end_time:DateTime64(9)},
-        duration_ms = dateDiff('millisecond', start_time, {end_time:DateTime64(9)}),
+        end_time = parseDateTimeBestEffort({end_time:String}),
+        duration_ms = dateDiff('millisecond', start_time, parseDateTimeBestEffort({end_time:String})),
         output = {output:String},
         retrieval_results = {results:String},
         cache_hit = {cache_hit:Nullable(Bool)},
@@ -260,7 +261,7 @@ export class RAGService {
       name: input.name ?? `rerank:${input.reranking_model}`,
       type: 'reranking',
       status: 'running',
-      start_time: now.toISOString(),
+      start_time: toClickHouseDateTime(now),
       end_time: null,
       duration_ms: 0,
       level: 0,
@@ -271,7 +272,7 @@ export class RAGService {
       reranking_model: input.reranking_model,
       reranked_results: '[]',
       metadata: JSON.stringify(input.metadata ?? {}),
-      created_at: now.toISOString(),
+      created_at: toClickHouseDateTime(now),
     };
 
     await insert('spans', [span]);
@@ -280,7 +281,7 @@ export class RAGService {
 
     return {
       span_id: spanId,
-      start_time: now.toISOString(),
+      start_time: toClickHouseDateTime(now),
     };
   }
 
@@ -299,8 +300,8 @@ export class RAGService {
       ALTER TABLE spans
       UPDATE 
         status = 'success',
-        end_time = {end_time:DateTime64(9)},
-        duration_ms = dateDiff('millisecond', start_time, {end_time:DateTime64(9)}),
+        end_time = parseDateTimeBestEffort({end_time:String}),
+        duration_ms = dateDiff('millisecond', start_time, parseDateTimeBestEffort({end_time:String})),
         output = {output:String},
         reranked_results = {results:String}
       WHERE span_id = {span_id:UUID} AND trace_id = {trace_id:UUID}
@@ -336,7 +337,7 @@ export class RAGService {
       name: input.name ?? `embed:${input.model}`,
       type: 'embedding',
       status: 'running',
-      start_time: now.toISOString(),
+      start_time: toClickHouseDateTime(now),
       end_time: null,
       duration_ms: 0,
       level: 0,
@@ -351,7 +352,7 @@ export class RAGService {
         input_count: inputTexts.length,
         total_characters: inputTexts.reduce((sum, t) => sum + t.length, 0),
       }),
-      created_at: now.toISOString(),
+      created_at: toClickHouseDateTime(now),
     };
 
     await insert('spans', [span]);
@@ -360,7 +361,7 @@ export class RAGService {
 
     return {
       span_id: spanId,
-      start_time: now.toISOString(),
+      start_time: toClickHouseDateTime(now),
     };
   }
 
@@ -380,8 +381,8 @@ export class RAGService {
 
     const updateClauses: string[] = [
       "status = 'success'",
-      'end_time = {end_time:DateTime64(9)}',
-      "duration_ms = dateDiff('millisecond', start_time, {end_time:DateTime64(9)})",
+      'end_time = parseDateTimeBestEffort({end_time:String})',
+      "duration_ms = dateDiff('millisecond', start_time, parseDateTimeBestEffort({end_time:String}))",
     ];
     const params: Record<string, unknown> = {
       span_id: spanId,
@@ -431,8 +432,8 @@ export class RAGService {
         confidence: input.confidence,
         context: input.context,
       }),
-      timestamp: now.toISOString(),
-      created_at: now.toISOString(),
+      timestamp: toClickHouseDateTime(now),
+      created_at: toClickHouseDateTime(now),
     };
 
     await insert('events', [event]);
@@ -462,8 +463,8 @@ export class RAGService {
         thought_type: input.thought_type,
         context: input.context,
       }),
-      timestamp: now.toISOString(),
-      created_at: now.toISOString(),
+      timestamp: toClickHouseDateTime(now),
+      created_at: toClickHouseDateTime(now),
     };
 
     await insert('events', [event]);
@@ -501,7 +502,7 @@ export class RAGService {
           context: input.context,
         }),
         timestamp: new Date(now.getTime() + index).toISOString(), // Slightly offset timestamps
-        created_at: now.toISOString(),
+        created_at: toClickHouseDateTime(now),
       };
     });
 
@@ -526,7 +527,7 @@ export class RAGService {
           context: input.context,
         }),
         timestamp: new Date(now.getTime() + input.steps.length).toISOString(),
-        created_at: now.toISOString(),
+        created_at: toClickHouseDateTime(now),
       });
     }
 

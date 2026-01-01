@@ -15,8 +15,9 @@ export function getClickHouseClient(): ClickHouseClient {
       username: config.clickhouse.username,
       password: config.clickhouse.password,
       clickhouse_settings: {
-        async_insert: 1,
-        wait_for_async_insert: 0,
+        // Disable async insert to ensure mutations work correctly
+        // Async inserts cause race conditions when followed by mutations
+        async_insert: 0,
       },
     });
     logger.info('ClickHouse client initialized');

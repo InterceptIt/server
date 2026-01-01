@@ -7,6 +7,7 @@ import {
   TraceQuery,
 } from '../domain/trace.js';
 import { logger } from '../lib/logger.js';
+import { toClickHouseDateTime } from '../lib/datetime.js';
 
 /**
  * Trace Service - handles trace CRUD operations
@@ -33,7 +34,7 @@ export class TraceService {
       correlation_id: input.correlation_id ?? null,
       name: input.name,
       status: 'running',
-      start_time: now.toISOString(),
+      start_time: toClickHouseDateTime(now),
       end_time: null,
       duration_ms: 0,
       total_tokens: 0,
@@ -43,7 +44,7 @@ export class TraceService {
       tags: input.tags ?? [],
       environment: input.environment ?? 'production',
       release: input.release ?? null,
-      created_at: now.toISOString(),
+      created_at: toClickHouseDateTime(now),
     };
 
     await insert('traces', [trace]);
@@ -67,11 +68,11 @@ export class TraceService {
     }
 
     if (input.end_time) {
-      setClauses.push('end_time = {end_time:DateTime64(9)}');
+      setClauses.push('end_time = parseDateTimeBestEffort({end_time:String})');
       params['end_time'] = input.end_time;
       
       // Calculate duration if ending the trace
-      setClauses.push('duration_ms = dateDiff(\'millisecond\', start_time, {end_time:DateTime64(9)})');
+      setClauses.push('duration_ms = dateDiff(\'millisecond\', start_time, parseDateTimeBestEffort({end_time:String}))');
     }
 
     if (input.metadata) {
@@ -124,11 +125,11 @@ export class TraceService {
     const params: Record<string, unknown> = { project_id: this.projectId };
 
     // Time range filter (required)
-    conditions.push('start_time >= {start_time:DateTime64(9)}');
+    conditions.push('start_time >= parseDateTimeBestEffort({start_time:String})');
     params['start_time'] = queryParams.start_time;
 
     if (queryParams.end_time) {
-      conditions.push('start_time <= {end_time:DateTime64(9)}');
+      conditions.push('start_time <= parseDateTimeBestEffort({end_time:String})');
       params['end_time'] = queryParams.end_time;
     }
 

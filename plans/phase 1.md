@@ -941,6 +941,146 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 
 ---
 
+### OpenTelemetry (OTEL) Implementation Plan
+
+#### Overview
+
+Implement OTLP receiver endpoints to accept traces from any OTEL-instrumented application. Applications already using OpenTelemetry don't need to change their code - they just point their OTLP exporter to Intercept.
+
+#### Why OTEL Support?
+
+| Benefit | Description |
+|---------|-------------|
+| No code change | Existing OTEL apps just change the endpoint URL |
+| Industry standard | Vendor-neutral observability protocol |
+| Rich ecosystem | Auto-instrumentation for 100s of libraries |
+| Dual export | Apps can send to Intercept AND Jaeger/Datadog simultaneously |
+
+#### Intercept Server OTEL Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          INTERCEPT SERVER                                    │
+│                                                                              │
+│   Incoming OTLP Request (POST /api/v1/otel/traces)                          │
+│           │                                                                  │
+│           ▼                                                                  │
+│   ┌───────────────────────────────────────────────────────────────────┐     │
+│   │                      OTEL Router                                   │     │
+│   │              (otelRouter in src/routes/otel.ts)                   │     │
+│   └───────────────────────────────────────────────────────────────────┘     │
+│           │                                                                  │
+│           ▼                                                                  │
+│   ┌───────────────────────────────────────────────────────────────────┐     │
+│   │                      OTLP Parser                                   │     │
+│   │              (src/services/otel/parser.service.ts)                │     │
+│   │                                                                   │     │
+│   │   • Detect content-type (protobuf vs JSON)                        │     │
+│   │   • Parse ResourceSpans → ScopeSpans → Spans                      │     │
+│   │   • Extract resource attributes                                   │     │
+│   └───────────────────────────────────────────────────────────────────┘     │
+│           │                                                                  │
+│           ▼                                                                  │
+│   ┌───────────────────────────────────────────────────────────────────┐     │
+│   │                      OTEL Mapper                                   │     │
+│   │              (src/services/otel/mapper.service.ts)                │     │
+│   │                                                                   │     │
+│   │   • Convert traceId (hex) → trace_id (UUID)                       │     │
+│   │   • Map OTEL status → Intercept status                            │     │
+│   │   • Extract AI semantic conventions (gen_ai.*, llm.*)             │     │
+│   │   • Build Intercept Span objects                                  │     │
+│   └───────────────────────────────────────────────────────────────────┘     │
+│           │                                                                  │
+│           ▼                                                                  │
+│   ┌───────────────────────────────────────────────────────────────────┐     │
+│   │                   TraceService / SpanService                       │     │
+│   │              (Existing services, no changes needed)               │     │
+│   └───────────────────────────────────────────────────────────────────┘     │
+│           │                                                                  │
+│           ├───────────────────────────────────┐                             │
+│           ▼                                   ▼                             │
+│   ┌───────────────────┐              ┌───────────────────┐                  │
+│   │    ClickHouse     │              │     RabbitMQ      │                  │
+│   │   (Storage)       │              │   (Real-time)     │                  │
+│   └───────────────────┘              └───────────────────┘                  │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+#### TODO Checklist
+
+| # | Task | File | Status |
+|---|------|------|--------|
+| 1 | Create OTEL type definitions | `src/domain/otel.ts` | [x] |
+| 2 | Implement OTLP parser (protobuf/JSON) | `src/services/otel/parser.service.ts` | [x] |
+| 3 | Create AI semantic conventions mapping | `src/services/otel/conventions.ts` | [x] |
+| 4 | Implement OTEL → Intercept mapper | `src/services/otel/mapper.service.ts` | [x] |
+| 5 | Create OTEL service exports | `src/services/otel/index.ts` | [x] |
+| 6 | Create OTEL routes | `src/routes/otel.ts` | [x] |
+| 7 | Update auth middleware for OTEL headers | `src/middleware/auth.ts` | [x] |
+| 8 | Register otelRouter in main server | `src/index.ts` | [x] |
+| 9 | Install OTEL dependencies | `package.json` | [x] |
+| 10 | Test OTEL receiver with OTLP requests | - | [ ] |
+
+#### Files to Create
+
+| File | Purpose |
+|------|---------|
+| `src/domain/otel.ts` | OTEL type definitions (ResourceSpans, ScopeSpans, Span) |
+| `src/services/otel/index.ts` | Service exports |
+| `src/services/otel/parser.service.ts` | Parse OTLP protobuf and JSON formats |
+| `src/services/otel/mapper.service.ts` | Map OTEL spans to Intercept spans |
+| `src/services/otel/conventions.ts` | AI semantic conventions (gen_ai.*, llm.*) |
+| `src/routes/otel.ts` | OTEL API routes |
+
+#### Files to Modify
+
+| File | Change |
+|------|--------|
+| `src/index.ts` | Register otelRouter |
+| `src/middleware/auth.ts` | Support OTEL authentication headers |
+| `src/services/index.ts` | Export OTEL services |
+| `package.json` | Add OTEL dependencies |
+
+#### OTEL to Intercept Span Mapping
+
+| OTEL Field | Intercept Field | Notes |
+|------------|-----------------|-------|
+| `traceId` (hex) | `trace_id` (UUID) | Convert hex to UUID |
+| `spanId` (hex) | `span_id` (UUID) | Convert hex to UUID |
+| `parentSpanId` | `parent_span_id` | Nullable |
+| `name` | `name` | Direct mapping |
+| `startTimeUnixNano` | `start_time` | Convert ns to ISO datetime |
+| `endTimeUnixNano` | `end_time` | Convert ns to ISO datetime |
+| `status.code` | `status` | Map: 0=pending, 1=success, 2=error |
+
+#### AI Semantic Conventions Mapping
+
+| OTEL Attribute | Intercept Field |
+|----------------|-----------------|
+| `gen_ai.system` | `provider` |
+| `gen_ai.request.model` | `model` |
+| `gen_ai.usage.prompt_tokens` | `prompt_tokens` |
+| `gen_ai.usage.completion_tokens` | `completion_tokens` |
+| `gen_ai.usage.total_tokens` | `total_tokens` |
+
+#### API Endpoints
+
+| Method | Endpoint | Content-Type |
+|--------|----------|--------------|
+| POST | `/api/v1/otel/traces` | `application/json` or `application/x-protobuf` |
+| POST | `/api/v1/otel/v1/traces` | Alternative OTLP path |
+
+#### Dependencies
+
+| Package | Version |
+|---------|---------|
+| `@opentelemetry/otlp-transformer` | ^0.49.0 |
+| `@opentelemetry/api` | ^1.8.0 |
+| `@opentelemetry/semantic-conventions` | ^1.22.0 |
+
+---
+
 ### Sprint 8: Multi-Modal Support (Week 16)
 
 **Backend Deliverables:**
@@ -953,6 +1093,99 @@ export ANTHROPIC_API_BASE=http://localhost:8080/proxy/anthropic
 **Success Criteria:**
 - ✅ Trace image generation calls
 - ✅ Store and retrieve audio transcription traces
+
+---
+
+### Multi-Modal Support Implementation Plan
+
+#### Overview
+
+Enable tracing of multi-modal AI operations (DALL-E, Whisper, etc.). Large payloads stored in MinIO with references in ClickHouse.
+
+#### TODO Checklist
+
+| # | Task | File | Status |
+|---|------|------|--------|
+| 1 | Create attachment type definitions | `src/domain/attachment.ts` | [ ] |
+| 2 | Create file validation service | `src/services/upload/validator.service.ts` | [ ] |
+| 3 | Implement content-type detection | `src/services/upload/content-type.service.ts` | [ ] |
+| 4 | Create MinIO upload service | `src/services/upload/minio.service.ts` | [ ] |
+| 5 | Implement chunked upload handler | `src/services/upload/chunked.service.ts` | [ ] |
+| 6 | Create thumbnail/preview generator | `src/services/upload/preview.service.ts` | [ ] |
+| 7 | Create upload service exports | `src/services/upload/index.ts` | [ ] |
+| 8 | Create file upload routes | `src/routes/attachments.ts` | [ ] |
+| 9 | Add attachment columns to spans table | `scripts/clickhouse/init/003_add_attachment_fields.sql` | [ ] |
+| 10 | Update SpanService for attachments | `src/services/span.service.ts` | [ ] |
+| 11 | Create lazy loading endpoint | `src/routes/attachments.ts` | [ ] |
+| 12 | Test with image generation traces | - | [ ] |
+| 13 | Test with audio transcription traces | - | [ ] |
+
+#### Files to Create
+
+| File | Purpose |
+|------|---------|
+| `src/domain/attachment.ts` | Attachment type definitions and schemas |
+| `src/services/upload/index.ts` | Service exports |
+| `src/services/upload/validator.service.ts` | File size and format validation |
+| `src/services/upload/content-type.service.ts` | MIME type detection |
+| `src/services/upload/minio.service.ts` | MinIO upload/download operations |
+| `src/services/upload/chunked.service.ts` | Handle large file chunked uploads |
+| `src/services/upload/preview.service.ts` | Generate thumbnails for images |
+| `src/routes/attachments.ts` | File upload and download routes |
+| `scripts/clickhouse/init/003_add_attachment_fields.sql` | Database migration |
+
+#### Files to Modify
+
+| File | Change |
+|------|--------|
+| `src/index.ts` | Register attachmentRouter |
+| `src/services/span.service.ts` | Handle attachment references |
+| `src/services/index.ts` | Export upload services |
+| `src/domain/span.ts` | Add attachment fields |
+| `package.json` | Add file handling dependencies |
+
+#### Attachment Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `attachment_id` | UUID | Unique identifier |
+| `span_id` | UUID | Parent span reference |
+| `trace_id` | UUID | Parent trace reference |
+| `name` | String | Original filename |
+| `content_type` | String | MIME type |
+| `size_bytes` | Number | File size in bytes |
+| `storage_type` | Enum | `inline`, `minio`, or `external` |
+| `storage_ref` | String (nullable) | MinIO key or external URL |
+| `thumbnail_ref` | String (nullable) | Preview image reference |
+
+#### API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/v1/spans/{spanId}/attachments` | Upload file to span |
+| GET | `/api/v1/attachments/{attachmentId}` | Download file |
+| GET | `/api/v1/attachments/{attachmentId}/preview` | Get thumbnail |
+| DELETE | `/api/v1/attachments/{attachmentId}` | Delete attachment |
+| POST | `/api/v1/upload/init` | Initialize chunked upload |
+| PUT | `/api/v1/upload/{uploadId}/chunk` | Upload chunk |
+| POST | `/api/v1/upload/{uploadId}/complete` | Complete chunked upload |
+
+#### Supported Content Types
+
+| Category | MIME Types | Max Size |
+|----------|------------|----------|
+| Images | `image/png`, `image/jpeg`, `image/gif`, `image/webp` | 10 MB |
+| Audio | `audio/mpeg`, `audio/wav`, `audio/ogg` | 50 MB |
+| Video | `video/mp4`, `video/webm` | 100 MB |
+| Documents | `application/pdf`, `text/plain` | 10 MB |
+
+#### Dependencies
+
+| Package | Version | Purpose |
+|---------|---------|---------|
+| `file-type` | ^18.0.0 | MIME type detection |
+| `sharp` | ^0.33.0 | Image processing/thumbnails |
+| `multer` | ^1.4.5-lts.1 | File upload handling |
 
 ---
 

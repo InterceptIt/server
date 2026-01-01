@@ -72,6 +72,10 @@ Authorization: Bearer your-api-key
         description: 'Span operations - track individual operations within traces',
       },
       {
+        name: 'Events',
+        description: 'Event logging - log events within spans',
+      },
+      {
         name: 'LLM',
         description: 'LLM utilities - parse responses, count tokens, calculate costs',
       },
@@ -86,6 +90,10 @@ Authorization: Bearer your-api-key
       {
         name: 'RAG Analytics',
         description: 'RAG analytics - retrieval stats, cache performance, and vector DB metrics',
+      },
+      {
+        name: 'OpenTelemetry',
+        description: 'OpenTelemetry Protocol (OTLP) receiver - accept traces from OTEL-instrumented applications',
       },
     ],
     components: {
@@ -360,6 +368,128 @@ Authorization: Bearer your-api-key
             total_tokens: { type: 'integer' },
             total_cost: { type: 'number' },
             avg_latency_ms: { type: 'number' },
+          },
+        },
+        // OTEL schemas
+        OTLPTraceRequest: {
+          type: 'object',
+          required: ['resourceSpans'],
+          properties: {
+            resourceSpans: {
+              type: 'array',
+              items: {
+                $ref: '#/components/schemas/ResourceSpans',
+              },
+            },
+          },
+        },
+        ResourceSpans: {
+          type: 'object',
+          properties: {
+            resource: {
+              type: 'object',
+              properties: {
+                attributes: {
+                  type: 'array',
+                  items: {
+                    $ref: '#/components/schemas/KeyValue',
+                  },
+                },
+              },
+            },
+            scopeSpans: {
+              type: 'array',
+              items: {
+                $ref: '#/components/schemas/ScopeSpans',
+              },
+            },
+          },
+        },
+        ScopeSpans: {
+          type: 'object',
+          properties: {
+            scope: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                version: { type: 'string' },
+              },
+            },
+            spans: {
+              type: 'array',
+              items: {
+                $ref: '#/components/schemas/OTLPSpan',
+              },
+            },
+          },
+        },
+        OTLPSpan: {
+          type: 'object',
+          properties: {
+            traceId: { type: 'string', description: 'Hex-encoded 16-byte trace ID' },
+            spanId: { type: 'string', description: 'Hex-encoded 8-byte span ID' },
+            parentSpanId: { type: 'string', description: 'Hex-encoded 8-byte parent span ID' },
+            name: { type: 'string' },
+            kind: { type: 'integer', description: 'Span kind: 0=unspecified, 1=internal, 2=server, 3=client, 4=producer, 5=consumer' },
+            startTimeUnixNano: { type: 'string', description: 'Start time in nanoseconds since epoch' },
+            endTimeUnixNano: { type: 'string', description: 'End time in nanoseconds since epoch' },
+            attributes: {
+              type: 'array',
+              items: {
+                $ref: '#/components/schemas/KeyValue',
+              },
+            },
+            status: {
+              type: 'object',
+              properties: {
+                code: { type: 'integer', description: '0=unset, 1=ok, 2=error' },
+                message: { type: 'string' },
+              },
+            },
+          },
+        },
+        KeyValue: {
+          type: 'object',
+          properties: {
+            key: { type: 'string' },
+            value: {
+              type: 'object',
+              properties: {
+                stringValue: { type: 'string' },
+                intValue: { type: 'string' },
+                doubleValue: { type: 'number' },
+                boolValue: { type: 'boolean' },
+                arrayValue: { type: 'object' },
+                kvlistValue: { type: 'object' },
+              },
+            },
+          },
+        },
+        // Event schema
+        Event: {
+          type: 'object',
+          properties: {
+            event_id: { type: 'string', format: 'uuid' },
+            trace_id: { type: 'string', format: 'uuid' },
+            span_id: { type: 'string', format: 'uuid' },
+            name: { type: 'string' },
+            type: { type: 'string', enum: ['log', 'error', 'metric', 'decision', 'thought'] },
+            level: { type: 'string', enum: ['debug', 'info', 'warn', 'error'] },
+            message: { type: 'string' },
+            timestamp: { type: 'string', format: 'date-time' },
+            metadata: { type: 'object' },
+          },
+        },
+        CreateEvent: {
+          type: 'object',
+          required: ['trace_id', 'name', 'type'],
+          properties: {
+            trace_id: { type: 'string', format: 'uuid' },
+            name: { type: 'string' },
+            type: { type: 'string', enum: ['log', 'error', 'metric', 'decision', 'thought'] },
+            level: { type: 'string', enum: ['debug', 'info', 'warn', 'error'] },
+            message: { type: 'string' },
+            metadata: { type: 'object' },
           },
         },
       },

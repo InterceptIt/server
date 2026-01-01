@@ -36,3 +36,4 @@ export function nowClickHouse(): string {
   return toClickHouseDateTime(new Date());
 }
 
+

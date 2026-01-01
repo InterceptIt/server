@@ -1,0 +1,1766 @@
+{
+  "info": {
+    "_postman_id": "intercept-ai-server-collection",
+    "name": "Intercept AI Server API",
+    "description": "Complete API collection for the Intercept AI Server - LLM observability and tracing platform.\n\n## Authentication\nMost endpoints require authentication via `X-API-Key` header.\n\n### API Key Format\n`int_<project_id>_<secret>`\n\nExample: `int_proj123_sk_abc123xyz`\n\n## Base URL\nDefault: `http://localhost:8080/api/v1`",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "apiKey",
+      "value": "int_proj123_sk_abc123xyz",
+      "type": "string",
+      "description": "API Key format: int_<project_id>_<secret>"
+    },
+    {
+      "key": "projectId",
+      "value": "proj123",
+      "type": "string",
+      "description": "Project ID extracted from API key"
+    },
+    {
+      "key": "traceId",
+      "value": "550e8400-e29b-41d4-a716-446655440000",
+      "type": "string"
+    },
+    {
+      "key": "spanId",
+      "value": "550e8400-e29b-41d4-a716-446655440001",
+      "type": "string"
+    },
+    {
+      "key": "sessionId",
+      "value": "550e8400-e29b-41d4-a716-446655440002",
+      "type": "string"
+    }
+  ],
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "X-API-Key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Health",
+      "description": "Health check and server status endpoints",
+      "item": [
+        {
+          "name": "Basic Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Returns a simple health status to verify the server is running"
+          },
+          "response": []
+        },
+        {
+          "name": "Readiness Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ready",
+              "host": ["{{baseUrl}}"],
+              "path": ["ready"]
+            },
+            "description": "Checks if the server and all its dependencies are ready to handle requests. Returns detailed status for each component: server, database, buffer, rabbitmq"
+          },
+          "response": []
+        },
+        {
+          "name": "Server Statistics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/stats",
+              "host": ["{{baseUrl}}"],
+              "path": ["stats"]
+            },
+            "description": "Returns detailed statistics about the server's internal state: buffer metrics, rabbitmq status, cache hit/miss rates"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Traces",
+      "description": "Trace management endpoints for tracking AI/LLM operations",
+      "item": [
+        {
+          "name": "Create Trace",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Chat Completion Request\",\n  \"input\": {\n    \"messages\": [\n      {\n        \"role\": \"user\",\n        \"content\": \"Hello, how are you?\"\n      }\n    ]\n  },\n  \"tags\": [\"production\", \"chat\"],\n  \"user_id\": \"user-123\",\n  \"session_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"metadata\": {\n    \"environment\": \"production\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/traces",
+              "host": ["{{baseUrl}}"],
+              "path": ["traces"]
+            },
+            "description": "Creates a new trace to track an AI/LLM operation. A trace represents a complete execution flow and can contain multiple spans."
+          },
+          "response": []
+        },
+        {
+          "name": "List Traces",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/traces?limit=20&offset=0",
+              "host": ["{{baseUrl}}"],
+              "path": ["traces"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "success",
+                  "disabled": true
+                },
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z",
+                  "disabled": true
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                },
+                {
+                  "key": "user_id",
+                  "value": "user-123",
+                  "disabled": true
+                },
+                {
+                  "key": "session_id",
+                  "value": "550e8400-e29b-41d4-a716-446655440000",
+                  "disabled": true
+                },
+                {
+                  "key": "tags",
+                  "value": "production,chat",
+                  "disabled": true
+                },
+                {
+                  "key": "name",
+                  "value": "Chat",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Query traces with optional filters for status, time range, tags, and more. Results are paginated and sorted by start time (newest first)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Trace by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/traces/{{traceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["traces", "{{traceId}}"]
+            },
+            "description": "Retrieves a trace by ID along with all its spans organized as a tree structure."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Trace",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"success\",\n  \"output\": {\n    \"response\": \"I'm doing great, thank you!\"\n  },\n  \"metadata\": {\n    \"total_cost\": 0.0125\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/traces/{{traceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["traces", "{{traceId}}"]
+            },
+            "description": "Update a trace's status, output, metadata, or end time. Commonly used to mark a trace as completed or failed."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Trace Graph (DAG)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/traces/{{traceId}}/graph",
+              "host": ["{{baseUrl}}"],
+              "path": ["traces", "{{traceId}}", "graph"],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "json",
+                  "disabled": true
+                },
+                {
+                  "key": "format",
+                  "value": "dot",
+                  "disabled": true
+                },
+                {
+                  "key": "format",
+                  "value": "mermaid",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns the trace as a directed acyclic graph (DAG) showing the relationships between spans. Supports multiple output formats: json, dot, mermaid."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Trace Statistics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/traces/{{traceId}}/stats",
+              "host": ["{{baseUrl}}"],
+              "path": ["traces", "{{traceId}}", "stats"]
+            },
+            "description": "Returns aggregated statistics about spans within a trace, including counts by type, status, and latency metrics."
+          },
+          "response": []
+        },
+        {
+          "name": "Validate Trace Hierarchy",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/traces/{{traceId}}/validate",
+              "host": ["{{baseUrl}}"],
+              "path": ["traces", "{{traceId}}", "validate"]
+            },
+            "description": "Validates the span hierarchy within a trace, checking for orphaned spans, circular references, and other issues."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Spans",
+      "description": "Span management endpoints for individual operations within traces",
+      "item": [
+        {
+          "name": "Create Span",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"OpenAI Chat Completion\",\n  \"type\": \"llm\",\n  \"model\": \"gpt-4-turbo\",\n  \"provider\": \"openai\",\n  \"input\": {\n    \"messages\": [\n      {\n        \"role\": \"user\",\n        \"content\": \"Hello!\"\n      }\n    ]\n  },\n  \"parent_span_id\": null,\n  \"metadata\": {\n    \"temperature\": 0.7\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/traces/{{traceId}}/spans",
+              "host": ["{{baseUrl}}"],
+              "path": ["traces", "{{traceId}}", "spans"]
+            },
+            "description": "Creates a new span within a trace. Spans represent individual operations like LLM calls, tool executions, or retrieval operations. Spans can be nested by specifying a parent_span_id."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Span",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"success\",\n  \"output\": {\n    \"content\": \"Hello! I'm doing great.\"\n  },\n  \"prompt_tokens\": 15,\n  \"completion_tokens\": 8,\n  \"end_time\": \"2024-01-15T10:30:00.000Z\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/spans/{{spanId}}?trace_id={{traceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["spans", "{{spanId}}"],
+              "query": [
+                {
+                  "key": "trace_id",
+                  "value": "{{traceId}}"
+                }
+              ]
+            },
+            "description": "Update a span's status, output, token counts, or metadata. If token counts are provided without cost, the cost will be automatically calculated based on the model's pricing."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Paginated Spans",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/traces/{{traceId}}/spans?limit=100&offset=0",
+              "host": ["{{baseUrl}}"],
+              "path": ["traces", "{{traceId}}", "spans"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "100"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Retrieves spans for a trace with pagination. Useful for large traces where loading all spans at once would be too slow."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Child Spans",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/spans/{{spanId}}/children?trace_id={{traceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["spans", "{{spanId}}", "children"],
+              "query": [
+                {
+                  "key": "trace_id",
+                  "value": "{{traceId}}"
+                }
+              ]
+            },
+            "description": "Retrieves immediate child spans of a parent span. Useful for lazy loading deep hierarchies."
+          },
+          "response": []
+        },
+        {
+          "name": "Add Event to Span",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tool Selection\",\n  \"type\": \"decision\",\n  \"message\": \"Selected search_documents tool based on user query\",\n  \"metadata\": {\n    \"confidence\": 0.95\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/spans/{{spanId}}/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["spans", "{{spanId}}", "events"]
+            },
+            "description": "Adds a point-in-time event to a span. Events can represent decisions, thoughts, errors, or any other notable occurrence."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Sessions",
+      "description": "Session management endpoints for multi-turn conversations",
+      "item": [
+        {
+          "name": "List Sessions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sessions?limit=50&offset=0",
+              "host": ["{{baseUrl}}"],
+              "path": ["sessions"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                },
+                {
+                  "key": "user_id",
+                  "value": "user-123",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "active",
+                  "disabled": true
+                },
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z",
+                  "disabled": true
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                },
+                {
+                  "key": "sort_by",
+                  "value": "last_activity",
+                  "disabled": true
+                },
+                {
+                  "key": "sort_order",
+                  "value": "desc",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Query sessions with optional filters for user, status, and time range. Results are paginated and sorted by last activity (newest first)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Session by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sessionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["sessions", "{{sessionId}}"]
+            },
+            "description": "Retrieves a session by ID with full details including metadata and statistics."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Customer Support Chat\",\n  \"user_id\": \"user-123\",\n  \"metadata\": {\n    \"channel\": \"web\",\n    \"language\": \"en\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/sessions",
+              "host": ["{{baseUrl}}"],
+              "path": ["sessions"]
+            },
+            "description": "Creates a new session for tracking multi-turn conversations."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Session Traces",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sessionId}}/traces?limit=50&offset=0",
+              "host": ["{{baseUrl}}"],
+              "path": ["sessions", "{{sessionId}}", "traces"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Retrieves all traces associated with a session, ordered by start time."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Session Messages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sessionId}}/messages",
+              "host": ["{{baseUrl}}"],
+              "path": ["sessions", "{{sessionId}}", "messages"]
+            },
+            "description": "Retrieves the conversation messages for a session in chronological order."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Session Stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sessionId}}/stats",
+              "host": ["{{baseUrl}}"],
+              "path": ["sessions", "{{sessionId}}", "stats"]
+            },
+            "description": "Returns aggregated statistics for a session including turns, tokens, cost, and response times."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "LLM Utilities",
+      "description": "LLM-specific utility endpoints for parsing responses, counting tokens, and calculating costs",
+      "item": [
+        {
+          "name": "Parse LLM Response",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"response\": {\n    \"id\": \"chatcmpl-abc123\",\n    \"object\": \"chat.completion\",\n    \"model\": \"gpt-4-turbo\",\n    \"choices\": [\n      {\n        \"index\": 0,\n        \"message\": {\n          \"role\": \"assistant\",\n          \"content\": \"Hello! How can I help you today?\"\n        },\n        \"finish_reason\": \"stop\"\n      }\n    ],\n    \"usage\": {\n      \"prompt_tokens\": 10,\n      \"completion_tokens\": 8,\n      \"total_tokens\": 18\n    }\n  },\n  \"calculate_cost\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/llm/parse",
+              "host": ["{{baseUrl}}"],
+              "path": ["llm", "parse"]
+            },
+            "description": "Parses a raw LLM response from any supported provider and extracts standardized fields like model, tokens, content, and tool calls. Automatically detects the provider if not specified."
+          },
+          "response": []
+        },
+        {
+          "name": "Count Tokens (Text)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Hello, how are you doing today? I hope you're having a wonderful day!\",\n  \"model\": \"gpt-4-turbo\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/llm/tokens",
+              "host": ["{{baseUrl}}"],
+              "path": ["llm", "tokens"]
+            },
+            "description": "Counts tokens for plain text using tiktoken for accurate results, with fallback to estimation if the model's tokenizer isn't available."
+          },
+          "response": []
+        },
+        {
+          "name": "Count Tokens (Messages)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a helpful assistant.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Hello, how are you?\"\n    }\n  ],\n  \"model\": \"gpt-4-turbo\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/llm/tokens",
+              "host": ["{{baseUrl}}"],
+              "path": ["llm", "tokens"]
+            },
+            "description": "Counts tokens for chat message arrays using tiktoken."
+          },
+          "response": []
+        },
+        {
+          "name": "Calculate Cost",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"model\": \"gpt-4-turbo\",\n  \"input_tokens\": 1000,\n  \"output_tokens\": 500,\n  \"cached_input_tokens\": 0\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/llm/cost",
+              "host": ["{{baseUrl}}"],
+              "path": ["llm", "cost"]
+            },
+            "description": "Calculates the cost breakdown for a given model and token counts. Uses the latest pricing data for all supported models."
+          },
+          "response": []
+        },
+        {
+          "name": "Detect LLM Provider",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"chatcmpl-abc123\",\n  \"object\": \"chat.completion\",\n  \"model\": \"gpt-4-turbo\",\n  \"choices\": []\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/llm/detect",
+              "host": ["{{baseUrl}}"],
+              "path": ["llm", "detect"]
+            },
+            "description": "Analyzes an LLM response object and detects which provider it came from based on the response structure."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Analytics",
+      "description": "Analytics endpoints for costs, tokens, models, and latency metrics",
+      "item": [
+        {
+          "name": "Get Daily Costs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/costs?start_time=2024-01-01T00:00:00Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "costs"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                },
+                {
+                  "key": "model",
+                  "value": "gpt-4-turbo",
+                  "disabled": true
+                },
+                {
+                  "key": "provider",
+                  "value": "openai",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns daily cost data aggregated by model or provider. Useful for tracking spending trends over time."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Cost Summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/costs/summary?start_time=2024-01-01T00:00:00Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "costs", "summary"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns aggregated cost summary including total cost, token usage, and request counts for the specified time period."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Cost Breakdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/costs/breakdown?start_time=2024-01-01T00:00:00Z&group_by=model",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "costs", "breakdown"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                },
+                {
+                  "key": "group_by",
+                  "value": "model"
+                }
+              ]
+            },
+            "description": "Returns cost data grouped by model or provider for the specified period. Useful for understanding which models are driving costs."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Token Usage",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/tokens?start_time=2024-01-01T00:00:00Z&period=day",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "tokens"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                },
+                {
+                  "key": "period",
+                  "value": "day"
+                }
+              ]
+            },
+            "description": "Returns token usage data aggregated by hour or day. Includes both prompt and completion tokens."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Model Usage Statistics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/models?start_time=2024-01-01T00:00:00Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "models"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns comprehensive statistics for each model used, including request counts, token usage, costs, and latency."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Latency Percentiles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/latency?start_time=2024-01-01T00:00:00Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "latency"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                },
+                {
+                  "key": "model",
+                  "value": "gpt-4-turbo",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns latency percentiles (p50, p90, p95, p99) for each model. Helps identify performance patterns and outliers."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Tool Call Statistics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/tools?start_time=2024-01-01T00:00:00Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "tools"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns statistics for function/tool calls made by LLMs, including call counts, success rates, and latency."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Model Pricing",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/pricing",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "pricing"]
+            },
+            "description": "Returns the current pricing table for all supported LLM models. Prices are per 1M tokens in USD."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "RAG",
+      "description": "RAG (Retrieval-Augmented Generation) endpoints for tracking retrieval, reranking, and embedding operations",
+      "item": [
+        {
+          "name": "Retrieval",
+          "description": "Retrieval span management",
+          "item": [
+            {
+              "name": "Create Retrieval Span",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"parent_span_id\": null,\n  \"name\": \"Document Retrieval\",\n  \"query\": \"What is machine learning?\",\n  \"vector_db\": \"pinecone\",\n  \"collection\": \"documents\",\n  \"top_k\": 10,\n  \"filters\": {\n    \"category\": \"technology\"\n  },\n  \"metadata\": {\n    \"namespace\": \"default\"\n  }\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/rag/retrieval",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "retrieval"]
+                },
+                "description": "Creates a new retrieval span to track a vector database query. The span captures the query, vector DB, collection, and top_k parameters."
+              },
+              "response": []
+            },
+            {
+              "name": "Complete Retrieval Span",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"results\": [\n    {\n      \"id\": \"doc-1\",\n      \"content\": \"Machine learning is a subset of artificial intelligence...\",\n      \"score\": 0.95,\n      \"metadata\": {\n        \"source\": \"wikipedia\",\n        \"page\": 1\n      }\n    },\n    {\n      \"id\": \"doc-2\",\n      \"content\": \"Deep learning is a type of machine learning...\",\n      \"score\": 0.89,\n      \"metadata\": {\n        \"source\": \"textbook\",\n        \"chapter\": 3\n      }\n    }\n  ],\n  \"cache_hit\": false\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/rag/retrieval/{{spanId}}?trace_id={{traceId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "retrieval", "{{spanId}}"],
+                  "query": [
+                    {
+                      "key": "trace_id",
+                      "value": "{{traceId}}"
+                    }
+                  ]
+                },
+                "description": "Updates a retrieval span with the results from the vector database query. Include cache hit information if applicable."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Reranking",
+          "description": "Reranking span management",
+          "item": [
+            {
+              "name": "Create Reranking Span",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"parent_span_id\": \"{{spanId}}\",\n  \"name\": \"Cohere Reranking\",\n  \"reranking_model\": \"cohere-rerank-v3\",\n  \"query\": \"What is machine learning?\",\n  \"documents\": [\n    {\n      \"id\": \"doc-1\",\n      \"content\": \"Machine learning is a subset of AI...\",\n      \"score\": 0.95\n    },\n    {\n      \"id\": \"doc-2\",\n      \"content\": \"Deep learning is a type of ML...\",\n      \"score\": 0.89\n    }\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/rag/reranking",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "reranking"]
+                },
+                "description": "Creates a new reranking span to track a document reranking operation. Captures the model, query, and input documents."
+              },
+              "response": []
+            },
+            {
+              "name": "Complete Reranking Span",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reranked_results\": [\n    {\n      \"id\": \"doc-2\",\n      \"content\": \"Deep learning is a type of ML...\",\n      \"original_score\": 0.89,\n      \"reranked_score\": 0.97,\n      \"original_rank\": 2,\n      \"new_rank\": 1\n    },\n    {\n      \"id\": \"doc-1\",\n      \"content\": \"Machine learning is a subset of AI...\",\n      \"original_score\": 0.95,\n      \"reranked_score\": 0.85,\n      \"original_rank\": 1,\n      \"new_rank\": 2\n    }\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/rag/reranking/{{spanId}}?trace_id={{traceId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "reranking", "{{spanId}}"],
+                  "query": [
+                    {
+                      "key": "trace_id",
+                      "value": "{{traceId}}"
+                    }
+                  ]
+                },
+                "description": "Updates a reranking span with the reranked document results. Include both original and new rankings for each document."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Embedding",
+          "description": "Embedding span management",
+          "item": [
+            {
+              "name": "Create Embedding Span",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"parent_span_id\": null,\n  \"name\": \"Query Embedding\",\n  \"model\": \"text-embedding-3-small\",\n  \"provider\": \"openai\",\n  \"input_text\": \"What is machine learning?\",\n  \"dimensions\": 1536\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/rag/embedding",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "embedding"]
+                },
+                "description": "Creates a new embedding span to track a text embedding operation. Supports both single text and batch embedding."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Batch Embedding Span",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"name\": \"Batch Document Embedding\",\n  \"model\": \"text-embedding-3-small\",\n  \"provider\": \"openai\",\n  \"input_text\": [\n    \"Document 1 content...\",\n    \"Document 2 content...\",\n    \"Document 3 content...\"\n  ],\n  \"dimensions\": 1536\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/rag/embedding",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "embedding"]
+                },
+                "description": "Creates a new embedding span for batch embedding multiple texts at once."
+              },
+              "response": []
+            },
+            {
+              "name": "Complete Embedding Span",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"dimensions\": 1536,\n  \"token_count\": 250\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/rag/embedding/{{spanId}}?trace_id={{traceId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "embedding", "{{spanId}}"],
+                  "query": [
+                    {
+                      "key": "trace_id",
+                      "value": "{{traceId}}"
+                    }
+                  ]
+                },
+                "description": "Updates an embedding span with completion information like dimensions and token count."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Decisions & Thoughts",
+          "description": "Log agent decisions and chain-of-thought reasoning",
+          "item": [
+            {
+              "name": "Log Decision",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"span_id\": \"{{spanId}}\",\n  \"trace_id\": \"{{traceId}}\",\n  \"name\": \"Tool Selection\",\n  \"decision\": \"Use search_documents tool\",\n  \"reasoning\": \"User query requires document retrieval to find relevant information\",\n  \"alternatives\": [\"calculate\", \"web_search\", \"direct_response\"],\n  \"confidence\": 0.85,\n  \"context\": {\n    \"user_intent\": \"information_retrieval\"\n  }\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/rag/decision",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "decision"]
+                },
+                "description": "Records a decision made by an agent or LLM during execution. Captures the decision, reasoning, alternatives considered, and confidence."
+              },
+              "response": []
+            },
+            {
+              "name": "Log Thought",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"span_id\": \"{{spanId}}\",\n  \"trace_id\": \"{{traceId}}\",\n  \"name\": \"Query Analysis\",\n  \"thought\": \"The user is asking about machine learning concepts, specifically the definition and basic principles.\",\n  \"step_number\": 1,\n  \"thought_type\": \"observation\",\n  \"context\": {\n    \"query\": \"What is machine learning?\"\n  }\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/rag/thought",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "thought"]
+                },
+                "description": "Records a single thought or reasoning step from an LLM's chain-of-thought process."
+              },
+              "response": []
+            },
+            {
+              "name": "Log Chain of Thought",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"span_id\": \"{{spanId}}\",\n  \"trace_id\": \"{{traceId}}\",\n  \"name\": \"Query Processing Chain\",\n  \"steps\": [\n    {\n      \"step_number\": 1,\n      \"thought\": \"User wants to know about ML\",\n      \"thought_type\": \"observation\"\n    },\n    {\n      \"step_number\": 2,\n      \"thought\": \"Need to retrieve relevant documents from knowledge base\",\n      \"thought_type\": \"analysis\"\n    },\n    {\n      \"step_number\": 3,\n      \"thought\": \"The query is conceptual, so I should focus on definitional content\",\n      \"thought_type\": \"hypothesis\"\n    }\n  ],\n  \"conclusion\": \"Retrieved 5 relevant documents about machine learning fundamentals\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/rag/chain-of-thought",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "chain-of-thought"]
+                },
+                "description": "Records a complete chain-of-thought reasoning sequence. Each step is logged as a separate event but linked together."
+              },
+              "response": []
+            },
+            {
+              "name": "Get Decisions for Span",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rag/decisions/{{spanId}}?trace_id={{traceId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "decisions", "{{spanId}}"],
+                  "query": [
+                    {
+                      "key": "trace_id",
+                      "value": "{{traceId}}"
+                    }
+                  ]
+                },
+                "description": "Retrieves all decision events logged for a specific span."
+              },
+              "response": []
+            },
+            {
+              "name": "Get Thoughts for Span",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rag/thoughts/{{spanId}}?trace_id={{traceId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "thoughts", "{{spanId}}"],
+                  "query": [
+                    {
+                      "key": "trace_id",
+                      "value": "{{traceId}}"
+                    }
+                  ]
+                },
+                "description": "Retrieves all thought events logged for a specific span, ordered by step number."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Statistics",
+          "description": "RAG pipeline statistics and metrics",
+          "item": [
+            {
+              "name": "Get Pipeline Stats for Trace",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Project-ID",
+                    "value": "{{projectId}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rag/stats/{{traceId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["rag", "stats", "{{traceId}}"]
+                },
+                "description": "Returns aggregated statistics for all RAG operations within a trace, including retrieval, reranking, and embedding metrics."
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RAG Analytics",
+      "description": "Analytics endpoints for RAG operations",
+      "item": [
+        {
+          "name": "Get Retrieval Statistics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rag/analytics/retrieval?start_time=2024-01-01T00:00:00Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["rag", "analytics", "retrieval"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                },
+                {
+                  "key": "vector_db",
+                  "value": "pinecone",
+                  "disabled": true
+                },
+                {
+                  "key": "collection",
+                  "value": "documents",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns aggregated statistics for retrieval operations, including latency, document counts, and performance metrics."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Cache Statistics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rag/analytics/cache?start_time=2024-01-01T00:00:00Z&period=day",
+              "host": ["{{baseUrl}}"],
+              "path": ["rag", "analytics", "cache"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                },
+                {
+                  "key": "period",
+                  "value": "day"
+                }
+              ]
+            },
+            "description": "Returns cache performance metrics for retrieval operations, aggregated by the specified period."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Reranking Statistics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rag/analytics/reranking?start_time=2024-01-01T00:00:00Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["rag", "analytics", "reranking"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                },
+                {
+                  "key": "model",
+                  "value": "cohere-rerank-v3",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns aggregated statistics for reranking operations, including latency and document processing metrics."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Vector DB Statistics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rag/analytics/vector-db?start_time=2024-01-01T00:00:00Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["rag", "analytics", "vector-db"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns performance metrics for each vector database, including latency percentiles and throughput."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Document Retrieval Summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rag/analytics/summary?start_time=2024-01-01T00:00:00Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["rag", "analytics", "summary"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns a summary of document retrieval performance, including most accessed collections and average scores."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Decision/Thought Statistics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rag/analytics/decisions?start_time=2024-01-01T00:00:00Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["rag", "analytics", "decisions"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2024-12-31T23:59:59Z",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns statistics for decision and thought events, including counts by type and average confidence levels."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "OpenTelemetry",
+      "description": "OpenTelemetry Protocol (OTLP) receiver endpoints",
+      "item": [
+        {
+          "name": "OTEL Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/otel/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["otel", "health"]
+            },
+            "description": "Check if the OTEL receiver is ready to accept traces"
+          },
+          "response": []
+        },
+        {
+          "name": "Send OTLP Traces",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceSpans\": [\n    {\n      \"resource\": {\n        \"attributes\": [\n          {\n            \"key\": \"service.name\",\n            \"value\": {\n              \"stringValue\": \"my-llm-service\"\n            }\n          }\n        ]\n      },\n      \"scopeSpans\": [\n        {\n          \"scope\": {\n            \"name\": \"openai\",\n            \"version\": \"1.0.0\"\n          },\n          \"spans\": [\n            {\n              \"traceId\": \"5B8EFFF798038103D269B633813FC60C\",\n              \"spanId\": \"EEE19B7EC3C1B174\",\n              \"name\": \"chat.completion\",\n              \"kind\": 3,\n              \"startTimeUnixNano\": \"1704067200000000000\",\n              \"endTimeUnixNano\": \"1704067201000000000\",\n              \"attributes\": [\n                {\n                  \"key\": \"gen_ai.system\",\n                  \"value\": {\n                    \"stringValue\": \"openai\"\n                  }\n                },\n                {\n                  \"key\": \"gen_ai.request.model\",\n                  \"value\": {\n                    \"stringValue\": \"gpt-4-turbo\"\n                  }\n                },\n                {\n                  \"key\": \"gen_ai.usage.prompt_tokens\",\n                  \"value\": {\n                    \"intValue\": \"100\"\n                  }\n                },\n                {\n                  \"key\": \"gen_ai.usage.completion_tokens\",\n                  \"value\": {\n                    \"intValue\": \"50\"\n                  }\n                }\n              ],\n              \"status\": {\n                \"code\": 1\n              }\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/otel/traces",
+              "host": ["{{baseUrl}}"],
+              "path": ["otel", "traces"]
+            },
+            "description": "Accepts OpenTelemetry Protocol (OTLP) trace data in JSON format. Maps OTEL spans to Intercept traces and spans, extracting AI-specific attributes from GenAI semantic conventions."
+          },
+          "response": []
+        },
+        {
+          "name": "Send OTLP Traces (v1 path)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Project-ID",
+                "value": "{{projectId}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceSpans\": [\n    {\n      \"resource\": {\n        \"attributes\": [\n          {\n            \"key\": \"service.name\",\n            \"value\": {\n              \"stringValue\": \"my-llm-service\"\n            }\n          }\n        ]\n      },\n      \"scopeSpans\": [\n        {\n          \"spans\": []\n        }\n      ]\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/otel/v1/traces",
+              "host": ["{{baseUrl}}"],
+              "path": ["otel", "v1", "traces"]
+            },
+            "description": "Alternative endpoint path for OTLP compatibility. Some OTEL exporters use /v1/traces path."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
+

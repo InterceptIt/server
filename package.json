@@ -11,7 +11,10 @@
     "lint": "eslint src --ext .ts",
     "typecheck": "tsc --noEmit",
     "seed": "tsx scripts/seed.ts",
-    "seed:large": "tsx scripts/seed.ts --traces=100"
+    "seed:large": "tsx scripts/seed.ts --traces=100",
+    "test": "tsx scripts/run-tests.ts",
+    "test:api": "bash scripts/test-api.sh",
+    "test:all": "bash scripts/test-all-apis.sh"
   },
   "keywords": ["ai", "observability", "tracing", "llm"],
   "author": "Intercept AI",
@@ -49,6 +52,8 @@
     "tsx": "^4.15.0",
     "eslint": "^8.57.0",
     "@typescript-eslint/eslint-plugin": "^7.13.0",
-    "@typescript-eslint/parser": "^7.13.0"
+    "@typescript-eslint/parser": "^7.13.0",
+    "newman": "^6.2.1",
+    "newman-reporter-htmlextra": "^1.23.1"
   }
 }

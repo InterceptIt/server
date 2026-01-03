@@ -1,0 +1,59 @@
+{
+  "timestamp": "2026-01-02T15:47:00Z",
+  "baseUrl": "http://localhost:8080",
+  "summary": {
+    "total": 50,
+    "passed": 50,
+    "failed": 0,
+    "skipped": 0,
+    "passRate": "100%"
+  },
+  "categories": {
+    "health": { "passed": 3, "failed": 0 },
+    "traces": { "passed": 4, "failed": 0 },
+    "spans": { "passed": 4, "failed": 0 },
+    "graph": { "passed": 3, "failed": 0 },
+    "llm": { "passed": 4, "failed": 0 },
+    "analytics": { "passed": 8, "failed": 0 },
+    "rag": { "passed": 9, "failed": 0 },
+    "ragAnalytics": { "passed": 6, "failed": 0 },
+    "sessions": { "passed": 6, "failed": 0 },
+    "otel": { "passed": 1, "failed": 0 },
+    "swagger": { "passed": 2, "failed": 0 }
+  },
+  "fixesApplied": [
+    {
+      "issue": "List traces requiring start_time parameter",
+      "fix": "Updated test script to include start_time parameter",
+      "file": "scripts/test-api.sh"
+    },
+    {
+      "issue": "Sessions endpoints returning 404",
+      "fix": "Implemented full Sessions API with 6 endpoints",
+      "files": [
+        "src/domain/session.ts",
+        "src/services/session.service.ts",
+        "src/routes/sessions.ts"
+      ]
+    },
+    {
+      "issue": "Session stats query error with nested aggregate functions",
+      "fix": "Refactored getStats to calculate duration in JavaScript",
+      "file": "src/services/session.service.ts"
+    },
+    {
+      "issue": "Swagger UI returning 301 (redirect) marked as failure",
+      "fix": "Updated test script to follow redirects with -L flag",
+      "file": "scripts/test-api.sh"
+    }
+  ],
+  "newEndpoints": [
+    "GET /api/v1/sessions - List sessions",
+    "GET /api/v1/sessions/:sessionId - Get session by ID",
+    "POST /api/v1/sessions - Create session",
+    "GET /api/v1/sessions/:sessionId/traces - Get session traces",
+    "GET /api/v1/sessions/:sessionId/messages - Get session messages",
+    "GET /api/v1/sessions/:sessionId/stats - Get session stats"
+  ]
+}
+

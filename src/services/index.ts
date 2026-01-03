@@ -1,5 +1,6 @@
 export { TraceService } from './trace.service.js';
 export { SpanService } from './span.service.js';
+export { SessionService } from './session.service.js';
 export { 
   BufferService, 
   getBufferService, 

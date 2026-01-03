@@ -1,0 +1,74 @@
+{
+  "timestamp": "2026-01-02T15:41:00Z",
+  "baseUrl": "http://localhost:8080",
+  "summary": {
+    "total": 48,
+    "passed": 42,
+    "failed": 6,
+    "passRate": "87.5%"
+  },
+  "categories": {
+    "health": { "passed": 3, "failed": 0 },
+    "traces": { "passed": 3, "failed": 1, "notes": "List traces needs start_time parameter" },
+    "spans": { "passed": 4, "failed": 0 },
+    "graph": { "passed": 3, "failed": 0 },
+    "llm": { "passed": 4, "failed": 0 },
+    "analytics": { "passed": 8, "failed": 0 },
+    "rag": { "passed": 9, "failed": 0 },
+    "ragAnalytics": { "passed": 6, "failed": 0 },
+    "otel": { "passed": 1, "failed": 0 },
+    "swagger": { "passed": 1, "failed": 1, "notes": "301 redirect is expected behavior" },
+    "sessions": { "passed": 0, "failed": 6, "notes": "Routes not implemented - returns 404" }
+  },
+  "failures": [
+    {
+      "name": "List traces",
+      "endpoint": "GET /api/v1/traces",
+      "error": "400 - start_time parameter is required",
+      "resolution": "Test script should include start_time parameter"
+    },
+    {
+      "name": "Swagger UI",
+      "endpoint": "GET /api/docs",
+      "error": "301 redirect",
+      "resolution": "Not a real failure - 301 redirect is correct"
+    },
+    {
+      "name": "List Sessions",
+      "endpoint": "GET /api/v1/sessions",
+      "error": "404 - Route not found",
+      "resolution": "Implement sessions.ts route"
+    },
+    {
+      "name": "Get Session by ID",
+      "endpoint": "GET /api/v1/sessions/:sessionId",
+      "error": "404 - Route not found",
+      "resolution": "Implement sessions.ts route"
+    },
+    {
+      "name": "Create Session",
+      "endpoint": "POST /api/v1/sessions",
+      "error": "404 - Route not found",
+      "resolution": "Implement sessions.ts route"
+    },
+    {
+      "name": "Get Session Traces",
+      "endpoint": "GET /api/v1/sessions/:sessionId/traces",
+      "error": "404 - Route not found",
+      "resolution": "Implement sessions.ts route"
+    },
+    {
+      "name": "Get Session Messages",
+      "endpoint": "GET /api/v1/sessions/:sessionId/messages",
+      "error": "404 - Route not found",
+      "resolution": "Implement sessions.ts route"
+    },
+    {
+      "name": "Get Session Stats",
+      "endpoint": "GET /api/v1/sessions/:sessionId/stats",
+      "error": "404 - Route not found",
+      "resolution": "Implement sessions.ts route"
+    }
+  ]
+}
+

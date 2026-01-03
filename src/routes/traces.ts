@@ -100,6 +100,228 @@ traceRouter.post('/traces', async (req: Request, res: Response, next: NextFuncti
   }
 });
 
+// =============================================
+// BATCH ENDPOINT (for SDK ingestion)
+// =============================================
+
+/**
+ * Schema for batch ingestion items (spans from SDK)
+ */
+const BatchSpanItemSchema = z.object({
+  span_id: z.string(),
+  trace_id: z.string(),
+  parent_span_id: z.string().nullable().optional(),
+  name: z.string(),
+  type: z.enum(['llm', 'tool', 'retrieval', 'embedding', 'agent', 'chain', 'reranking', 'custom']).optional().default('custom'),
+  status: z.enum(['pending', 'running', 'success', 'error']).optional().default('success'),
+  start_time: z.string().optional(),
+  end_time: z.string().nullable().optional(),
+  input: z.unknown().optional(),
+  output: z.unknown().optional(),
+  metadata: z.record(z.unknown()).optional().default({}),
+  tags: z.array(z.string()).optional().default([]),
+  events: z.array(z.unknown()).optional().default([]),
+  // LLM-specific fields
+  model: z.string().optional(),
+  prompt_tokens: z.number().optional(),
+  completion_tokens: z.number().optional(),
+  total_tokens: z.number().optional(),
+  cost: z.number().optional(),
+  // Error info
+  error: z.object({
+    type: z.string(),
+    message: z.string(),
+    stacktrace: z.string().optional(),
+  }).optional(),
+});
+
+const BatchIngestSchema = z.array(BatchSpanItemSchema);
+
+/**
+ * @swagger
+ * /traces/batch:
+ *   post:
+ *     summary: Batch ingest spans from SDK
+ *     description: |
+ *       Receives batched span data from the SDK for efficient ingestion.
+ *       Creates traces automatically if they don't exist.
+ *     tags: [Traces]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: array
+ *             items:
+ *               type: object
+ *               properties:
+ *                 span_id:
+ *                   type: string
+ *                 trace_id:
+ *                   type: string
+ *                 parent_span_id:
+ *                   type: string
+ *                   nullable: true
+ *                 name:
+ *                   type: string
+ *                 type:
+ *                   type: string
+ *                   enum: [llm, tool, retrieval, embedding, agent, chain, reranking, custom]
+ *                 status:
+ *                   type: string
+ *                   enum: [pending, running, success, error]
+ *                 start_time:
+ *                   type: string
+ *                 end_time:
+ *                   type: string
+ *                 input:
+ *                   type: object
+ *                 output:
+ *                   type: object
+ *                 metadata:
+ *                   type: object
+ *     responses:
+ *       200:
+ *         description: Batch ingested successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     processed:
+ *                       type: integer
+ *                       description: Number of spans processed
+ *                     traces_created:
+ *                       type: integer
+ *                       description: Number of traces auto-created
+ *       400:
+ *         description: Invalid request body
+ */
+traceRouter.post('/traces/batch', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parseResult = BatchIngestSchema.safeParse(req.body);
+    
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid batch data', parseResult.error.format());
+    }
+
+    const projectId = getProjectId(req);
+    const traceService = new TraceService(projectId);
+    const spanService = new SpanService(projectId);
+    
+    const spans = parseResult.data;
+    const traceIds = new Set<string>();
+    const createdTraces = new Set<string>();
+    
+    // Collect unique trace IDs
+    for (const span of spans) {
+      traceIds.add(span.trace_id);
+    }
+    
+    // Create traces that don't exist
+    for (const traceId of traceIds) {
+      try {
+        // Try to get the trace
+        const existingTrace = await traceService.getById(traceId);
+        if (!existingTrace) {
+          // Find the first span for this trace to get the name
+          const firstSpan = spans.find(s => s.trace_id === traceId && !s.parent_span_id);
+          await traceService.create({
+            trace_id: traceId,
+            name: firstSpan?.name || 'SDK Trace',
+            status: 'running',
+          });
+          createdTraces.add(traceId);
+        }
+      } catch {
+        // Trace doesn't exist, create it
+        const firstSpan = spans.find(s => s.trace_id === traceId && !s.parent_span_id);
+        try {
+          await traceService.create({
+            trace_id: traceId,
+            name: firstSpan?.name || 'SDK Trace',
+            status: 'running',
+          });
+          createdTraces.add(traceId);
+        } catch (createErr) {
+          // Ignore duplicate trace errors (race condition)
+          logger.debug({ traceId, err: createErr }, 'Trace creation failed (may already exist)');
+        }
+      }
+    }
+    
+    // Process each span
+    let processed = 0;
+    for (const spanData of spans) {
+      try {
+        // Create the span
+        await spanService.create(spanData.trace_id, {
+          span_id: spanData.span_id,
+          parent_span_id: spanData.parent_span_id || undefined,
+          name: spanData.name,
+          type: spanData.type,
+          start_time: spanData.start_time,
+          input: spanData.input,
+          metadata: spanData.metadata,
+          model: spanData.model,
+        });
+        
+        // Update the span with completion data
+        const updateData: Record<string, unknown> = {
+          status: spanData.status,
+          output: spanData.output,
+        };
+        
+        if (spanData.end_time) {
+          updateData.end_time = spanData.end_time;
+        }
+        if (spanData.prompt_tokens !== undefined) {
+          updateData.prompt_tokens = spanData.prompt_tokens;
+        }
+        if (spanData.completion_tokens !== undefined) {
+          updateData.completion_tokens = spanData.completion_tokens;
+        }
+        if (spanData.total_tokens !== undefined) {
+          updateData.total_tokens = spanData.total_tokens;
+        }
+        if (spanData.cost !== undefined) {
+          updateData.cost = spanData.cost;
+        }
+        if (spanData.error) {
+          updateData.error = {
+            type: spanData.error.type,
+            message: spanData.error.message,
+            stack: spanData.error.stacktrace,
+          };
+        }
+        
+        await spanService.update(spanData.span_id, updateData);
+        processed++;
+      } catch (err) {
+        logger.error({ err, spanId: spanData.span_id }, 'Failed to process span in batch');
+      }
+    }
+
+    logger.info({ processed, tracesCreated: createdTraces.size }, 'Batch ingested');
+
+    res.json({
+      success: true,
+      data: {
+        processed,
+        traces_created: createdTraces.size,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 /**
  * @swagger
  * /traces:

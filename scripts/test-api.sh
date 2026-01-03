@@ -205,9 +205,10 @@ test_trace_endpoints() {
         return
     fi
     
-    # Test GET /api/v1/traces - List traces
+    # Test GET /api/v1/traces - List traces (requires start_time)
     print_test "GET /api/v1/traces (List traces)"
-    response=$(make_request GET "/api/v1/traces?limit=10")
+    START_TIME=$(date -u -v-7d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "7 days ago" +%Y-%m-%dT%H:%M:%SZ)
+    response=$(make_request GET "/api/v1/traces?limit=10&start_time=$START_TIME")
     http_code=$(echo "$response" | cut -d'|' -f1)
     body=$(echo "$response" | cut -d'|' -f2-)
     
@@ -843,6 +844,96 @@ test_rag_analytics_endpoints() {
 # OTEL Endpoint Tests
 # ============================================
 
+test_session_endpoints() {
+    print_header "Session Endpoints"
+    
+    # Test POST /api/v1/sessions - Create session
+    print_test "POST /api/v1/sessions (Create session)"
+    data='{
+        "name": "API Test Session",
+        "user_id": "test-user-123",
+        "metadata": {"channel": "api-test"}
+    }'
+    response=$(make_request POST "/api/v1/sessions" "$data")
+    http_code=$(echo "$response" | cut -d'|' -f1)
+    body=$(echo "$response" | cut -d'|' -f2-)
+    
+    local session_id=""
+    if is_success "$http_code"; then
+        session_id=$(extract_field "$body" ".data.session_id")
+        if [ "$session_id" != "null" ] && [ -n "$session_id" ]; then
+            print_pass "Created session with ID: $session_id"
+        else
+            print_fail "Session created but missing session_id" "$body"
+        fi
+    else
+        print_fail "Failed to create session with code $http_code" "$body"
+        return
+    fi
+    
+    sleep 1
+    
+    # Test GET /api/v1/sessions - List sessions
+    print_test "GET /api/v1/sessions (List sessions)"
+    response=$(make_request GET "/api/v1/sessions?limit=10")
+    http_code=$(echo "$response" | cut -d'|' -f1)
+    body=$(echo "$response" | cut -d'|' -f2-)
+    
+    if is_success "$http_code"; then
+        print_pass "Listed sessions successfully"
+    else
+        print_fail "Failed to list sessions with code $http_code" "$body"
+    fi
+    
+    # Test GET /api/v1/sessions/:sessionId - Get session
+    print_test "GET /api/v1/sessions/:sessionId (Get session)"
+    response=$(make_request GET "/api/v1/sessions/$session_id")
+    http_code=$(echo "$response" | cut -d'|' -f1)
+    body=$(echo "$response" | cut -d'|' -f2-)
+    
+    if is_success "$http_code"; then
+        print_pass "Retrieved session $session_id"
+    else
+        print_fail "Failed to get session with code $http_code" "$body"
+    fi
+    
+    # Test GET /api/v1/sessions/:sessionId/traces - Get session traces
+    print_test "GET /api/v1/sessions/:sessionId/traces (Get session traces)"
+    response=$(make_request GET "/api/v1/sessions/$session_id/traces")
+    http_code=$(echo "$response" | cut -d'|' -f1)
+    body=$(echo "$response" | cut -d'|' -f2-)
+    
+    if is_success "$http_code"; then
+        print_pass "Retrieved session traces"
+    else
+        print_fail "Failed to get session traces with code $http_code" "$body"
+    fi
+    
+    # Test GET /api/v1/sessions/:sessionId/messages - Get session messages
+    print_test "GET /api/v1/sessions/:sessionId/messages (Get session messages)"
+    response=$(make_request GET "/api/v1/sessions/$session_id/messages")
+    http_code=$(echo "$response" | cut -d'|' -f1)
+    body=$(echo "$response" | cut -d'|' -f2-)
+    
+    if is_success "$http_code"; then
+        print_pass "Retrieved session messages"
+    else
+        print_fail "Failed to get session messages with code $http_code" "$body"
+    fi
+    
+    # Test GET /api/v1/sessions/:sessionId/stats - Get session stats
+    print_test "GET /api/v1/sessions/:sessionId/stats (Get session stats)"
+    response=$(make_request GET "/api/v1/sessions/$session_id/stats")
+    http_code=$(echo "$response" | cut -d'|' -f1)
+    body=$(echo "$response" | cut -d'|' -f2-)
+    
+    if is_success "$http_code"; then
+        print_pass "Retrieved session stats"
+    else
+        print_fail "Failed to get session stats with code $http_code" "$body"
+    fi
+}
+
 test_otel_endpoints() {
     print_header "OpenTelemetry (OTEL) Endpoints"
     
@@ -921,9 +1012,9 @@ test_swagger_docs() {
         print_fail "Failed to get Swagger JSON with code $http_code" "$body"
     fi
     
-    # Test GET /api/docs
+    # Test GET /api/docs (follows redirects)
     print_test "GET /api/docs (Swagger UI)"
-    response=$(curl -s -w "\n%{http_code}" -X GET "$BASE_URL/api/docs" 2>/dev/null)
+    response=$(curl -s -L -w "\n%{http_code}" -X GET "$BASE_URL/api/docs" 2>/dev/null)
     http_code=$(echo "$response" | tail -n1)
     
     if is_success "$http_code"; then
@@ -965,6 +1056,7 @@ main() {
     test_analytics_endpoints
     test_rag_endpoints
     test_rag_analytics_endpoints
+    test_session_endpoints
     test_otel_endpoints
     test_swagger_docs
     

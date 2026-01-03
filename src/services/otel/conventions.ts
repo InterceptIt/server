@@ -380,3 +380,6 @@ export function detectSpanType(attrs: AttributeMap, spanName: string): string {
 }
 
 
+
+
+

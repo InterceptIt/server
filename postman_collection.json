@@ -13,15 +13,15 @@
     },
     {
       "key": "apiKey",
-      "value": "int_proj123_sk_abc123xyz",
+      "value": "int_550e8400-e29b-41d4-a716-446655440099_sk_abc123xyz",
       "type": "string",
       "description": "API Key format: int_<project_id>_<secret>"
     },
     {
       "key": "projectId",
-      "value": "proj123",
+      "value": "550e8400-e29b-41d4-a716-446655440099",
       "type": "string",
-      "description": "Project ID extracted from API key"
+      "description": "Project ID (UUID) extracted from API key"
     },
     {
       "key": "traceId",
@@ -136,7 +136,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Chat Completion Request\",\n  \"input\": {\n    \"messages\": [\n      {\n        \"role\": \"user\",\n        \"content\": \"Hello, how are you?\"\n      }\n    ]\n  },\n  \"tags\": [\"production\", \"chat\"],\n  \"user_id\": \"user-123\",\n  \"session_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"metadata\": {\n    \"environment\": \"production\"\n  }\n}"
+              "raw": "{\n  \"name\": \"Chat Completion Request\",\n  \"tags\": [\"production\", \"chat\"],\n  \"user_id\": \"user-123\",\n  \"session_id\": \"{{sessionId}}\",\n  \"metadata\": {\n    \"environment\": \"production\"\n  }\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/traces",
@@ -145,7 +145,30 @@
             },
             "description": "Creates a new trace to track an AI/LLM operation. A trace represents a complete execution flow and can contain multiple spans."
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json().data;",
+                  "    if (data && data.trace_id) {",
+                  "        pm.collectionVariables.set('traceId', data.trace_id);",
+                  "        console.log('Captured traceId:', data.trace_id);",
+                  "    }",
+                  "}",
+                  "",
+                  "pm.test('Trace created successfully', function() {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().success).to.be.true;",
+                  "    pm.expect(pm.response.json().data.trace_id).to.be.a('string');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
           "name": "List Traces",
@@ -159,7 +182,7 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/traces?limit=20&offset=0",
+              "raw": "{{baseUrl}}/traces?start_time=2020-01-01T00:00:00Z&limit=20&offset=0",
               "host": ["{{baseUrl}}"],
               "path": ["traces"],
               "query": [
@@ -170,8 +193,7 @@
                 },
                 {
                   "key": "start_time",
-                  "value": "2024-01-01T00:00:00Z",
-                  "disabled": true
+                  "value": "2020-01-01T00:00:00Z"
                 },
                 {
                   "key": "end_time",
@@ -362,7 +384,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"OpenAI Chat Completion\",\n  \"type\": \"llm\",\n  \"model\": \"gpt-4-turbo\",\n  \"provider\": \"openai\",\n  \"input\": {\n    \"messages\": [\n      {\n        \"role\": \"user\",\n        \"content\": \"Hello!\"\n      }\n    ]\n  },\n  \"parent_span_id\": null,\n  \"metadata\": {\n    \"temperature\": 0.7\n  }\n}"
+              "raw": "{\n  \"name\": \"OpenAI Chat Completion\",\n  \"type\": \"llm\",\n  \"model\": \"gpt-4-turbo\",\n  \"provider\": \"openai\",\n  \"input\": {\n    \"messages\": [\n      {\n        \"role\": \"user\",\n        \"content\": \"Hello!\"\n      }\n    ]\n  },\n  \"metadata\": {\n    \"temperature\": 0.7\n  }\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/traces/{{traceId}}/spans",
@@ -371,7 +393,30 @@
             },
             "description": "Creates a new span within a trace. Spans represent individual operations like LLM calls, tool executions, or retrieval operations. Spans can be nested by specifying a parent_span_id."
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json().data;",
+                  "    if (data && data.span_id) {",
+                  "        pm.collectionVariables.set('spanId', data.span_id);",
+                  "        console.log('Captured spanId:', data.span_id);",
+                  "    }",
+                  "}",
+                  "",
+                  "pm.test('Span created successfully', function() {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().success).to.be.true;",
+                  "    pm.expect(pm.response.json().data.span_id).to.be.a('string');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
           "name": "Update Span",
@@ -589,7 +634,30 @@
             },
             "description": "Creates a new session for tracking multi-turn conversations."
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json().data;",
+                  "    if (data && data.session_id) {",
+                  "        pm.collectionVariables.set('sessionId', data.session_id);",
+                  "        console.log('Captured sessionId:', data.session_id);",
+                  "    }",
+                  "}",
+                  "",
+                  "pm.test('Session created successfully', function() {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().success).to.be.true;",
+                  "    pm.expect(pm.response.json().data.session_id).to.be.a('string');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
           "name": "Get Session Traces",
@@ -1082,7 +1150,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"parent_span_id\": null,\n  \"name\": \"Document Retrieval\",\n  \"query\": \"What is machine learning?\",\n  \"vector_db\": \"pinecone\",\n  \"collection\": \"documents\",\n  \"top_k\": 10,\n  \"filters\": {\n    \"category\": \"technology\"\n  },\n  \"metadata\": {\n    \"namespace\": \"default\"\n  }\n}"
+                  "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"name\": \"Document Retrieval\",\n  \"query\": \"What is machine learning?\",\n  \"vector_db\": \"pinecone\",\n  \"collection\": \"documents\",\n  \"top_k\": 10,\n  \"filters\": {\n    \"category\": \"technology\"\n  },\n  \"metadata\": {\n    \"namespace\": \"default\"\n  }\n}"
                 },
                 "url": {
                   "raw": "{{baseUrl}}/rag/retrieval",
@@ -1091,7 +1159,29 @@
                 },
                 "description": "Creates a new retrieval span to track a vector database query. The span captures the query, vector DB, collection, and top_k parameters."
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "if (pm.response.code === 201) {",
+                      "    const data = pm.response.json().data;",
+                      "    if (data && data.span_id) {",
+                      "        pm.collectionVariables.set('spanId', data.span_id);",
+                      "        console.log('Captured spanId from retrieval:', data.span_id);",
+                      "    }",
+                      "}",
+                      "",
+                      "pm.test('Retrieval span created successfully', function() {",
+                      "    pm.response.to.have.status(201);",
+                      "    pm.expect(pm.response.json().success).to.be.true;",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ]
             },
             {
               "name": "Complete Retrieval Span",
@@ -1111,7 +1201,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"results\": [\n    {\n      \"id\": \"doc-1\",\n      \"content\": \"Machine learning is a subset of artificial intelligence...\",\n      \"score\": 0.95,\n      \"metadata\": {\n        \"source\": \"wikipedia\",\n        \"page\": 1\n      }\n    },\n    {\n      \"id\": \"doc-2\",\n      \"content\": \"Deep learning is a type of machine learning...\",\n      \"score\": 0.89,\n      \"metadata\": {\n        \"source\": \"textbook\",\n        \"chapter\": 3\n      }\n    }\n  ],\n  \"cache_hit\": false\n}"
+                  "raw": "{\n  \"results\": [\n    {\n      \"document_id\": \"doc-1\",\n      \"content\": \"Machine learning is a subset of artificial intelligence...\",\n      \"score\": 0.95,\n      \"metadata\": {\n        \"source\": \"wikipedia\",\n        \"page\": 1\n      }\n    },\n    {\n      \"document_id\": \"doc-2\",\n      \"content\": \"Deep learning is a type of machine learning...\",\n      \"score\": 0.89,\n      \"metadata\": {\n        \"source\": \"textbook\",\n        \"chapter\": 3\n      }\n    }\n  ],\n  \"cache_hit\": false\n}"
                 },
                 "url": {
                   "raw": "{{baseUrl}}/rag/retrieval/{{spanId}}?trace_id={{traceId}}",
@@ -1152,7 +1242,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"parent_span_id\": \"{{spanId}}\",\n  \"name\": \"Cohere Reranking\",\n  \"reranking_model\": \"cohere-rerank-v3\",\n  \"query\": \"What is machine learning?\",\n  \"documents\": [\n    {\n      \"id\": \"doc-1\",\n      \"content\": \"Machine learning is a subset of AI...\",\n      \"score\": 0.95\n    },\n    {\n      \"id\": \"doc-2\",\n      \"content\": \"Deep learning is a type of ML...\",\n      \"score\": 0.89\n    }\n  ]\n}"
+                  "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"parent_span_id\": \"{{spanId}}\",\n  \"name\": \"Cohere Reranking\",\n  \"reranking_model\": \"cohere-rerank-v3\",\n  \"query\": \"What is machine learning?\",\n  \"documents\": [\n    {\n      \"document_id\": \"doc-1\",\n      \"content\": \"Machine learning is a subset of AI...\",\n      \"score\": 0.95\n    },\n    {\n      \"document_id\": \"doc-2\",\n      \"content\": \"Deep learning is a type of ML...\",\n      \"score\": 0.89\n    }\n  ]\n}"
                 },
                 "url": {
                   "raw": "{{baseUrl}}/rag/reranking",
@@ -1161,7 +1251,29 @@
                 },
                 "description": "Creates a new reranking span to track a document reranking operation. Captures the model, query, and input documents."
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "if (pm.response.code === 201) {",
+                      "    const data = pm.response.json().data;",
+                      "    if (data && data.span_id) {",
+                      "        pm.collectionVariables.set('spanId', data.span_id);",
+                      "        console.log('Captured spanId from reranking:', data.span_id);",
+                      "    }",
+                      "}",
+                      "",
+                      "pm.test('Reranking span created successfully', function() {",
+                      "    pm.response.to.have.status(201);",
+                      "    pm.expect(pm.response.json().success).to.be.true;",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ]
             },
             {
               "name": "Complete Reranking Span",
@@ -1181,7 +1293,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"reranked_results\": [\n    {\n      \"id\": \"doc-2\",\n      \"content\": \"Deep learning is a type of ML...\",\n      \"original_score\": 0.89,\n      \"reranked_score\": 0.97,\n      \"original_rank\": 2,\n      \"new_rank\": 1\n    },\n    {\n      \"id\": \"doc-1\",\n      \"content\": \"Machine learning is a subset of AI...\",\n      \"original_score\": 0.95,\n      \"reranked_score\": 0.85,\n      \"original_rank\": 1,\n      \"new_rank\": 2\n    }\n  ]\n}"
+                  "raw": "{\n  \"reranked_results\": [\n    {\n      \"document_id\": \"doc-2\",\n      \"content\": \"Deep learning is a type of ML...\",\n      \"original_score\": 0.89,\n      \"reranked_score\": 0.97,\n      \"original_rank\": 2,\n      \"reranked_rank\": 1\n    },\n    {\n      \"document_id\": \"doc-1\",\n      \"content\": \"Machine learning is a subset of AI...\",\n      \"original_score\": 0.95,\n      \"reranked_score\": 0.85,\n      \"original_rank\": 1,\n      \"reranked_rank\": 2\n    }\n  ]\n}"
                 },
                 "url": {
                   "raw": "{{baseUrl}}/rag/reranking/{{spanId}}?trace_id={{traceId}}",
@@ -1222,7 +1334,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"parent_span_id\": null,\n  \"name\": \"Query Embedding\",\n  \"model\": \"text-embedding-3-small\",\n  \"provider\": \"openai\",\n  \"input_text\": \"What is machine learning?\",\n  \"dimensions\": 1536\n}"
+                  "raw": "{\n  \"trace_id\": \"{{traceId}}\",\n  \"name\": \"Query Embedding\",\n  \"model\": \"text-embedding-3-small\",\n  \"provider\": \"openai\",\n  \"input_text\": \"What is machine learning?\",\n  \"dimensions\": 1536\n}"
                 },
                 "url": {
                   "raw": "{{baseUrl}}/rag/embedding",
@@ -1231,7 +1343,29 @@
                 },
                 "description": "Creates a new embedding span to track a text embedding operation. Supports both single text and batch embedding."
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "if (pm.response.code === 201) {",
+                      "    const data = pm.response.json().data;",
+                      "    if (data && data.span_id) {",
+                      "        pm.collectionVariables.set('spanId', data.span_id);",
+                      "        console.log('Captured spanId from embedding:', data.span_id);",
+                      "    }",
+                      "}",
+                      "",
+                      "pm.test('Embedding span created successfully', function() {",
+                      "    pm.response.to.have.status(201);",
+                      "    pm.expect(pm.response.json().success).to.be.true;",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ]
             },
             {
               "name": "Create Batch Embedding Span",
@@ -1763,4 +1897,5 @@
     }
   ]
 }
+
 

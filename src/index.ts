@@ -11,6 +11,7 @@ import { traceRouter } from './routes/traces.js';
 import { analyticsRouter } from './routes/analytics.js';
 import { ragRouter } from './routes/rag.js';
 import { otelRouter } from './routes/otel.js';
+import { sessionsRouter } from './routes/sessions.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { authMiddleware } from './middleware/auth.js';
 import { startBufferService, stopBufferService, rabbitmqService } from './services/index.js';
@@ -76,6 +77,7 @@ function createApp() {
   // API Routes
   app.use('/api/v1', healthRouter);
   app.use('/api/v1', traceRouter);
+  app.use('/api/v1', sessionsRouter);  // Sessions management
   app.use('/api/v1/analytics', analyticsRouter);
   app.use('/api/v1/rag', ragRouter);
   app.use('/api/v1', otelRouter);  // OpenTelemetry receiver

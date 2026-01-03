@@ -1,6 +1,23 @@
 export { TraceService } from './trace.service.js';
 export { SpanService } from './span.service.js';
 export { SessionService } from './session.service.js';
+
+// Prompt Services
+export { PromptService } from './prompt/prompt.service.js';
+export { FolderService } from './prompt/folder.service.js';
+export { 
+  MacroResolver, 
+  MacroResolutionError, 
+  CircularDependencyError 
+} from './prompt/macro.service.js';
+export type { 
+  DependencyNode, 
+  ValidationResult, 
+  ValidationIssue 
+} from './prompt/macro.service.js';
+export { VariableTransformer } from './prompt/variable.service.js';
+export type { RenderResult, RenderError } from './prompt/variable.service.js';
+export { ExampleService } from './prompt/example.service.js';
 export { 
   BufferService, 
   getBufferService, 

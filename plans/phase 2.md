@@ -9,6 +9,52 @@
 
 ---
 
+## Implementation Status
+
+> **Last Updated:** January 3, 2026
+
+| Sprint | Status | Progress |
+|--------|--------|----------|
+| Sprint 1-2: Prompt Library Foundation | ✅ Complete | 100% |
+| Sprint 3-4: Prompt Composability & Templates | ✅ Complete | 100% |
+| Sprint 5-6: Prompt Playground | ⏳ Pending | 0% |
+| Sprint 7: Advanced Playground | ⏳ Pending | 0% |
+| Sprint 8: Deployment & Integration | 🔄 Partial | 20% |
+
+### Completed Features
+- ✅ Prompt CRUD with ClickHouse storage
+- ✅ Automatic versioning (immutable history)
+- ✅ Folder/namespace organization
+- ✅ Tagging system
+- ✅ Full-text search across prompts
+- ✅ Git-like version control (diff, rollback, labels, commit messages)
+- ✅ Variable syntax parsing and injection
+- ✅ Variable type system with validation
+- ✅ Prompt serving endpoints (`/serve/{name}`, `/serve/{name}/render`)
+- ✅ Macro extraction and dependency tracking
+- ✅ Recursive macro resolution with circular dependency detection
+- ✅ Macro caching (5-minute TTL)
+- ✅ Version-specific macro references (`{{include:name:v3}}`)
+- ✅ Environment-specific macros (`{{include:name:production}}`)
+- ✅ 22 variable transformation functions (uppercase, truncate, join, etc.)
+- ✅ Few-shot example management (CRUD, reorder, copy)
+- ✅ Few-shot formatting (chat, completion, xml, json)
+- ✅ Prompt validation API (macros + variables)
+- ✅ Dependency graph visualization
+
+### Files Added
+- `scripts/clickhouse/init/003_create_prompt_tables.sql`
+- `src/domain/prompt.ts`
+- `src/domain/folder.ts`
+- `src/services/prompt/prompt.service.ts`
+- `src/services/prompt/folder.service.ts`
+- `src/services/prompt/macro.service.ts`
+- `src/services/prompt/variable.service.ts`
+- `src/services/prompt/example.service.ts`
+- `src/routes/prompts.ts`
+
+---
+
 ## Table of Contents
 
 1. [Executive Summary](#1-executive-summary)
@@ -1058,16 +1104,16 @@ const promptV5 = await intercept.prompts.get('customer-support-agent', {
 #### Week 1-2: Core Infrastructure & CRUD
 
 **Backend Deliverables:**
-- [ ] Prompt CRUD service with ClickHouse storage
-- [ ] Automatic versioning on every save (immutable history)
-- [ ] Folder/namespace organization (team-based separation)
-- [ ] Tagging system (production, staging, development, deprecated)
-- [ ] Full-text search across prompts (name, content, tags)
-- [ ] API key scoping (prompts belong to projects)
+- [x] Prompt CRUD service with ClickHouse storage
+- [x] Automatic versioning on every save (immutable history)
+- [x] Folder/namespace organization (team-based separation)
+- [x] Tagging system (production, staging, development, deprecated)
+- [x] Full-text search across prompts (name, content, tags)
+- [x] API key scoping (prompts belong to projects)
 
 **Data Engineering Deliverables:**
-- [ ] ClickHouse schema for prompts, versions, folders
-- [ ] Indexes for fast prompt lookups (by name, folder, tags)
+- [x] ClickHouse schema for prompts, versions, folders
+- [x] Indexes for fast prompt lookups (by name, folder, tags)
 - [ ] Seed data generator for testing
 
 **Success Criteria:**
@@ -1078,11 +1124,11 @@ const promptV5 = await intercept.prompts.get('customer-support-agent', {
 #### Week 3-4: Git-Like Version Control
 
 **Backend Deliverables:**
-- [ ] Version comparison API (`GET /prompts/{id}/diff?v1=2&v2=5`)
-- [ ] Diff algorithm (character-level or word-level)
-- [ ] Version rollback functionality
-- [ ] Commit message system
-- [ ] Version labels (tag v5 as "production")
+- [x] Version comparison API (`GET /prompts/{id}/diff?v1=2&v2=5`)
+- [x] Diff algorithm (character-level or word-level)
+- [x] Version rollback functionality
+- [x] Commit message system
+- [x] Version labels (tag v5 as "production")
 - [ ] Version branching (v3 → v3.1, v3.2)
 
 **Success Criteria:**
@@ -1097,12 +1143,12 @@ const promptV5 = await intercept.prompts.get('customer-support-agent', {
 #### Week 5-6: Nested Prompts & Macros
 
 **Backend Deliverables:**
-- [ ] Macro syntax parser (`{{include:prompt-name}}`)
-- [ ] Recursive macro resolution engine
-- [ ] Circular dependency detection
-- [ ] Dependency graph builder
-- [ ] Macro caching (avoid re-resolving)
-- [ ] Version-specific macro references (`{{include:greeting:v3}}`)
+- [x] Macro syntax parser (`{{include:prompt-name}}`)
+- [x] Recursive macro resolution engine
+- [x] Circular dependency detection
+- [x] Dependency graph builder
+- [x] Macro caching (5-minute TTL)
+- [x] Version-specific macro references (`{{include:greeting:v3}}`)
 
 **Success Criteria:**
 - ✅ Create reusable prompt components
@@ -1112,12 +1158,12 @@ const promptV5 = await intercept.prompts.get('customer-support-agent', {
 #### Week 7-8: Template Variables & Dynamic Injection
 
 **Backend Deliverables:**
-- [ ] Variable syntax parser (`{{variable_name}}`)
-- [ ] Variable type system (string, number, array, object, enum)
-- [ ] Variable validation (required vs optional, defaults)
-- [ ] Variable transformation functions (uppercase, truncate)
-- [ ] Runtime variable injection API
-- [ ] Few-shot example manager
+- [x] Variable syntax parser (`{{variable_name}}`)
+- [x] Variable type system (string, number, array, object, enum)
+- [x] Variable validation (required vs optional, defaults)
+- [x] Variable transformation functions (22 built-in: uppercase, truncate, join, etc.)
+- [x] Runtime variable injection API
+- [x] Few-shot example manager (CRUD, formatting, chat/xml/json output)
 
 **Success Criteria:**
 - ✅ Prompts accept dynamic variables at runtime
@@ -1164,7 +1210,8 @@ const promptV5 = await intercept.prompts.get('customer-support-agent', {
 
 **Backend Deliverables:**
 - [ ] Deployment API (promote version to production)
-- [ ] Prompt serving endpoint (`GET /serve/{name}`)
+- [x] Prompt serving endpoint (`GET /serve/{name}`)
+- [x] Prompt serving with render (`POST /serve/{name}/render`)
 - [ ] Prompt caching layer (in-memory for production)
 - [ ] Canary deployment (route X% traffic to new version)
 - [ ] Usage analytics (track prompt call volume)

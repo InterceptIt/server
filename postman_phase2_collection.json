@@ -1,0 +1,717 @@
+{
+  "info": {
+    "name": "Intercept Phase 2 - Prompt Management",
+    "description": "Complete API collection for Phase 2 prompt management, playground, and deployment features",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "projectId",
+      "value": "00000000-0000-0000-0000-000000000001",
+      "type": "string"
+    },
+    {
+      "key": "promptId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "folderId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "exampleId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "runId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Folder Management",
+      "item": [
+        {
+          "name": "Create Folder",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Response has folder_id', function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('folder_id');",
+                  "    pm.collectionVariables.set('folderId', jsonData.data.folder_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Customer Support\",\n  \"color\": \"#3b82f6\",\n  \"icon\": \"message-circle\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/folders",
+              "host": ["{{baseUrl}}"],
+              "path": ["folders"]
+            }
+          }
+        },
+        {
+          "name": "Get Folder Tree",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/folders",
+              "host": ["{{baseUrl}}"],
+              "path": ["folders"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Prompt CRUD",
+      "item": [
+        {
+          "name": "Create Prompt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Response has prompt_id', function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('prompt_id');",
+                  "    pm.collectionVariables.set('promptId', jsonData.data.prompt_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"customer-support-agent\",\n  \"display_name\": \"Customer Support Agent\",\n  \"description\": \"Main prompt for customer support chatbot\",\n  \"folder_id\": \"{{folderId}}\",\n  \"content\": \"You are a helpful customer support agent for {{company_name}}.\\n\\nCustomer: {{user_message}}\\n\\nRespond helpfully and professionally.\",\n  \"variables\": [\n    {\n      \"name\": \"company_name\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"description\": \"Company name for branding\"\n    },\n    {\n      \"name\": \"user_message\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"description\": \"Customer's message\"\n    }\n  ],\n  \"expected_model\": \"gpt-4-turbo\",\n  \"tags\": [\"customer-support\", \"production\"],\n  \"commit_message\": \"Initial version\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/prompts",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts"]
+            }
+          }
+        },
+        {
+          "name": "List Prompts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/prompts?limit=50",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Prompt by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/prompts/{{promptId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "{{promptId}}"]
+            }
+          }
+        },
+        {
+          "name": "Get Prompt by Name",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/prompts/by-name/customer-support-agent",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "by-name", "customer-support-agent"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Version Management",
+      "item": [
+        {
+          "name": "Create New Version",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"You are a helpful and concise customer support agent for {{company_name}}.\\n\\nCustomer: {{user_message}}\\n\\nRespond helpfully, professionally, and concisely.\",\n  \"commit_message\": \"Added conciseness instruction\",\n  \"variables\": [\n    {\n      \"name\": \"company_name\",\n      \"type\": \"string\",\n      \"required\": true\n    },\n    {\n      \"name\": \"user_message\",\n      \"type\": \"string\",\n      \"required\": true\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/prompts/{{promptId}}/versions",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "{{promptId}}", "versions"]
+            }
+          }
+        },
+        {
+          "name": "List Versions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/prompts/{{promptId}}/versions",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "{{promptId}}", "versions"]
+            }
+          }
+        },
+        {
+          "name": "Get Version Diff",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/prompts/{{promptId}}/diff?v1=1&v2=2",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "{{promptId}}", "diff"],
+              "query": [
+                {
+                  "key": "v1",
+                  "value": "1"
+                },
+                {
+                  "key": "v2",
+                  "value": "2"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Template & Variables",
+      "item": [
+        {
+          "name": "Render Prompt",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"variables\": {\n    \"company_name\": \"Acme Corp\",\n    \"user_message\": \"I can't login to my account\"\n  },\n  \"expand_macros\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/prompts/{{promptId}}/render",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "{{promptId}}", "render"]
+            }
+          }
+        },
+        {
+          "name": "Get Variables",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/prompts/{{promptId}}/variables",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "{{promptId}}", "variables"]
+            }
+          }
+        },
+        {
+          "name": "List Transformations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/prompts/transforms",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "transforms"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Few-Shot Examples",
+      "item": [
+        {
+          "name": "Create Example",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.collectionVariables.set('exampleId', jsonData.data.example_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Login Issue Example\",\n  \"input\": {\n    \"user_message\": \"I can't login\"\n  },\n  \"output\": \"I understand you're having trouble logging in. Let me help you reset your password...\",\n  \"is_active\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/prompts/{{promptId}}/examples",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "{{promptId}}", "examples"]
+            }
+          }
+        },
+        {
+          "name": "List Examples",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/prompts/{{promptId}}/examples",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "{{promptId}}", "examples"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Deployment",
+      "item": [
+        {
+          "name": "Deploy to Production",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 1,\n  \"environment\": \"production\",\n  \"traffic_percentage\": 100\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/prompts/{{promptId}}/deploy",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "{{promptId}}", "deploy"]
+            }
+          }
+        },
+        {
+          "name": "List Deployments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/prompts/{{promptId}}/deployments",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "{{promptId}}", "deployments"]
+            }
+          }
+        },
+        {
+          "name": "Deploy Canary (10%)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 2,\n  \"environment\": \"production\",\n  \"traffic_percentage\": 10\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/prompts/{{promptId}}/deploy",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "{{promptId}}", "deploy"]
+            }
+          }
+        },
+        {
+          "name": "Update Canary Traffic",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"environment\": \"production\",\n  \"traffic_percentage\": 50\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/prompts/{{promptId}}/canary",
+              "host": ["{{baseUrl}}"],
+              "path": ["prompts", "{{promptId}}", "canary"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Playground",
+      "item": [
+        {
+          "name": "List Available Models",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/playground/models",
+              "host": ["{{baseUrl}}"],
+              "path": ["playground", "models"]
+            }
+          }
+        },
+        {
+          "name": "Estimate Cost",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"promptId\": \"{{promptId}}\",\n  \"variables\": {\n    \"company_name\": \"Acme Corp\",\n    \"user_message\": \"I need help with my account\"\n  },\n  \"models\": [\n    {\n      \"provider\": \"openai\",\n      \"model\": \"gpt-4-turbo\",\n      \"temperature\": 0.7,\n      \"maxTokens\": 500\n    },\n    {\n      \"provider\": \"anthropic\",\n      \"model\": \"claude-3-sonnet-20240229\",\n      \"temperature\": 0.7,\n      \"maxTokens\": 500\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/playground/estimate",
+              "host": ["{{baseUrl}}"],
+              "path": ["playground", "estimate"]
+            }
+          }
+        },
+        {
+          "name": "Run Playground",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.collectionVariables.set('runId', jsonData.data.runId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"promptId\": \"{{promptId}}\",\n  \"variables\": {\n    \"company_name\": \"Acme Corp\",\n    \"user_message\": \"I need help with my account\"\n  },\n  \"models\": [\n    {\n      \"provider\": \"openai\",\n      \"model\": \"gpt-3.5-turbo\",\n      \"temperature\": 0.7,\n      \"maxTokens\": 500\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/playground/run",
+              "host": ["{{baseUrl}}"],
+              "path": ["playground", "run"]
+            }
+          }
+        },
+        {
+          "name": "Get Playground History",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/playground/history?limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["playground", "history"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mark Winner",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"winnerModel\": \"gpt-3.5-turbo\",\n  \"notes\": \"Best balance of quality and cost\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/playground/runs/{{runId}}/winner",
+              "host": ["{{baseUrl}}"],
+              "path": ["playground", "runs", "{{runId}}", "winner"]
+            }
+          }
+        },
+        {
+          "name": "Batch Test",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"promptId\": \"{{promptId}}\",\n  \"model\": {\n    \"provider\": \"openai\",\n    \"model\": \"gpt-3.5-turbo\",\n    \"temperature\": 0.7,\n    \"maxTokens\": 200\n  },\n  \"testCases\": [\n    {\n      \"name\": \"Login Issue\",\n      \"variables\": {\n        \"company_name\": \"Acme Corp\",\n        \"user_message\": \"I can't login\"\n      },\n      \"expectedOutput\": \"password\"\n    },\n    {\n      \"name\": \"Billing Question\",\n      \"variables\": {\n        \"company_name\": \"Acme Corp\",\n        \"user_message\": \"How much does it cost?\"\n      },\n      \"expectedOutput\": \"pricing\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/playground/batch",
+              "host": ["{{baseUrl}}"],
+              "path": ["playground", "batch"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Prompt Serving",
+      "item": [
+        {
+          "name": "Serve Prompt (Production)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/serve/customer-support-agent?env=production",
+              "host": ["{{baseUrl}}"],
+              "path": ["serve", "customer-support-agent"],
+              "query": [
+                {
+                  "key": "env",
+                  "value": "production"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Serve and Render",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"variables\": {\n    \"company_name\": \"Acme Corp\",\n    \"user_message\": \"I need help\"\n  },\n  \"env\": \"production\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/serve/customer-support-agent/render",
+              "host": ["{{baseUrl}}"],
+              "path": ["serve", "customer-support-agent", "render"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

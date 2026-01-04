@@ -2,7 +2,7 @@ export { TraceService } from './trace.service.js';
 export { SpanService } from './span.service.js';
 export { SessionService } from './session.service.js';
 
-// Prompt Services
+// Prompt Services (Phase 2)
 export { PromptService } from './prompt/prompt.service.js';
 export { FolderService } from './prompt/folder.service.js';
 export { 
@@ -18,6 +18,8 @@ export type {
 export { VariableTransformer } from './prompt/variable.service.js';
 export type { RenderResult, RenderError } from './prompt/variable.service.js';
 export { ExampleService } from './prompt/example.service.js';
+export { DeploymentService } from './prompt/deployment.service.js';
+
 export { 
   BufferService, 
   getBufferService, 
@@ -47,7 +49,28 @@ export {
   clearAllCaches,
 } from './cache.service.js';
 
-// LLM Services
+// LLM Services (Phase 2 - Playground)
+export {
+  LLMAdapterFactory,
+  PlaygroundService,
+  OpenAIAdapter,
+  AnthropicAdapter,
+  MODEL_PRICING,
+  calculateCost,
+} from './llm/index.js';
+export type {
+  LLMProvider,
+  Message,
+  CompletionRequest,
+  CompletionResponse,
+  StreamChunk,
+  CostEstimate,
+  ModelInfo,
+  TokenUsage,
+  LLMAdapter,
+} from './llm/index.js';
+
+// LLM Parsers & Utilities (Phase 1)
 export {
   OpenAIParser,
   AnthropicParser,
@@ -58,7 +81,7 @@ export {
   detectProvider,
   parseLLMResponse,
   PricingService,
-  calculateCost,
+  calculateLLMCost,
   getModelPricing,
   getAllPricing,
   addCustomPricing,

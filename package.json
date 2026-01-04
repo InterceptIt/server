@@ -16,44 +16,51 @@
     "test:api": "bash scripts/test-api.sh",
     "test:all": "bash scripts/test-all-apis.sh"
   },
-  "keywords": ["ai", "observability", "tracing", "llm"],
+  "keywords": [
+    "ai",
+    "observability",
+    "tracing",
+    "llm"
+  ],
   "author": "Intercept AI",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "express": "^4.19.2",
-    "cors": "^2.8.5",
-    "helmet": "^7.1.0",
-    "compression": "^1.7.4",
+    "@anthropic-ai/sdk": "^0.71.2",
     "@clickhouse/client": "^1.0.1",
-    "zod": "^3.23.8",
-    "uuid": "^10.0.0",
+    "amqplib": "^0.10.4",
+    "compression": "^1.7.4",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "helmet": "^7.1.0",
+    "openai": "^6.15.0",
     "pino": "^9.2.0",
     "pino-http": "^10.1.0",
     "pino-pretty": "^11.2.0",
-    "dotenv": "^16.4.5",
-    "amqplib": "^0.10.4",
-    "tiktoken": "^1.0.17",
     "swagger-jsdoc": "^6.2.8",
-    "swagger-ui-express": "^5.0.1"
+    "swagger-ui-express": "^5.0.1",
+    "tiktoken": "^1.0.17",
+    "uuid": "^10.0.0",
+    "zod": "^3.23.8"
   },
   "devDependencies": {
-    "@types/node": "^20.14.0",
-    "@types/express": "^4.17.21",
-    "@types/cors": "^2.8.17",
-    "@types/compression": "^1.7.5",
-    "@types/uuid": "^10.0.0",
     "@types/amqplib": "^0.10.5",
+    "@types/compression": "^1.7.5",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.14.0",
     "@types/swagger-jsdoc": "^6.0.4",
     "@types/swagger-ui-express": "^4.1.6",
-    "typescript": "^5.5.0",
-    "tsx": "^4.15.0",
-    "eslint": "^8.57.0",
+    "@types/uuid": "^10.0.0",
     "@typescript-eslint/eslint-plugin": "^7.13.0",
     "@typescript-eslint/parser": "^7.13.0",
+    "eslint": "^8.57.0",
     "newman": "^6.2.1",
-    "newman-reporter-htmlextra": "^1.23.1"
+    "newman-reporter-htmlextra": "^1.23.1",
+    "tsx": "^4.15.0",
+    "typescript": "^5.5.0"
   }
 }

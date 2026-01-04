@@ -6,6 +6,7 @@ import {
   CircularDependencyError,
   VariableTransformer,
   ExampleService,
+  DeploymentService,
 } from '../services/index.js';
 import {
   CreatePromptSchema,
@@ -1805,3 +1806,263 @@ promptsRouter.get('/prompts/:promptId/dependency-graph', async (req: Request, re
   }
 });
 
+
+// =============================================
+// DEPLOYMENT ENDPOINTS
+// =============================================
+
+/**
+ * @swagger
+ * /prompts/{promptId}/deploy:
+ *   post:
+ *     summary: Deploy a prompt version to an environment
+ *     description: |
+ *       Deploys a specific version to production, staging, or development.
+ *       Supports canary deployments with traffic percentage.
+ *     tags: [Deployment]
+ *     parameters:
+ *       - in: path
+ *         name: promptId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [version, environment]
+ *             properties:
+ *               version:
+ *                 type: integer
+ *                 minimum: 1
+ *               environment:
+ *                 type: string
+ *                 enum: [production, staging, development]
+ *               traffic_percentage:
+ *                 type: integer
+ *                 minimum: 0
+ *                 maximum: 100
+ *                 default: 100
+ *           example:
+ *             version: 5
+ *             environment: "production"
+ *             traffic_percentage: 100
+ *     responses:
+ *       201:
+ *         description: Deployment successful
+ *       404:
+ *         description: Prompt or version not found
+ */
+promptsRouter.post('/prompts/:promptId/deploy', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { promptId } = req.params;
+    const parseResult = DeployPromptSchema.safeParse(req.body);
+    
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid request body', parseResult.error.format());
+    }
+
+    const projectId = getProjectId(req);
+    const userId = (req as any).userId || 'system';
+    const promptService = new PromptService(projectId);
+    const deploymentService = new DeploymentService(projectId, userId);
+
+    // Verify prompt exists
+    const prompt = await promptService.getById(promptId!);
+    if (!prompt) {
+      throw ApiError.notFound(`Prompt ${promptId} not found`);
+    }
+
+    // Verify version exists
+    const version = await promptService.getVersion(promptId!, parseResult.data.version);
+    if (!version) {
+      throw ApiError.notFound(`Version ${parseResult.data.version} not found for prompt ${promptId}`);
+    }
+
+    const deployment = await deploymentService.deploy(promptId!, parseResult.data);
+
+    res.status(201).json({
+      success: true,
+      data: deployment,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /prompts/{promptId}/deployments:
+ *   get:
+ *     summary: List deployment history for a prompt
+ *     tags: [Deployment]
+ *     parameters:
+ *       - in: path
+ *         name: promptId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     responses:
+ *       200:
+ *         description: List of deployments
+ */
+promptsRouter.get('/prompts/:promptId/deployments', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { promptId } = req.params;
+
+    const projectId = getProjectId(req);
+    const promptService = new PromptService(projectId);
+    const deploymentService = new DeploymentService(projectId);
+
+    // Verify prompt exists
+    const prompt = await promptService.getById(promptId!);
+    if (!prompt) {
+      throw ApiError.notFound(`Prompt ${promptId} not found`);
+    }
+
+    const deployments = await deploymentService.listDeployments(promptId!);
+    const stats = await deploymentService.getDeploymentStats(promptId!);
+
+    res.json({
+      success: true,
+      data: {
+        deployments,
+        stats,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /prompts/{promptId}/deployments/rollback:
+ *   post:
+ *     summary: Rollback to previous deployment
+ *     tags: [Deployment]
+ *     parameters:
+ *       - in: path
+ *         name: promptId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [environment]
+ *             properties:
+ *               environment:
+ *                 type: string
+ *                 enum: [production, staging, development]
+ *     responses:
+ *       200:
+ *         description: Rollback successful
+ */
+promptsRouter.post('/prompts/:promptId/deployments/rollback', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { promptId } = req.params;
+    const { environment } = req.body;
+
+    if (!environment || !['production', 'staging', 'development'].includes(environment)) {
+      throw ApiError.badRequest('Invalid environment');
+    }
+
+    const projectId = getProjectId(req);
+    const userId = (req as any).userId || 'system';
+    const promptService = new PromptService(projectId);
+    const deploymentService = new DeploymentService(projectId, userId);
+
+    // Verify prompt exists
+    const prompt = await promptService.getById(promptId!);
+    if (!prompt) {
+      throw ApiError.notFound(`Prompt ${promptId} not found`);
+    }
+
+    const deployment = await deploymentService.rollback(promptId!, environment);
+
+    res.json({
+      success: true,
+      data: deployment,
+      message: `Rolled back to version ${deployment.version}`,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /prompts/{promptId}/canary:
+ *   patch:
+ *     summary: Update canary deployment traffic percentage
+ *     tags: [Deployment]
+ *     parameters:
+ *       - in: path
+ *         name: promptId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [environment, traffic_percentage]
+ *             properties:
+ *               environment:
+ *                 type: string
+ *                 enum: [production, staging, development]
+ *               traffic_percentage:
+ *                 type: integer
+ *                 minimum: 0
+ *                 maximum: 100
+ *     responses:
+ *       200:
+ *         description: Canary traffic updated
+ */
+promptsRouter.patch('/prompts/:promptId/canary', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { promptId } = req.params;
+    const { environment, traffic_percentage } = req.body;
+
+    if (!environment || !['production', 'staging', 'development'].includes(environment)) {
+      throw ApiError.badRequest('Invalid environment');
+    }
+
+    const parseResult = UpdateCanarySchema.safeParse({ traffic_percentage });
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid traffic percentage', parseResult.error.format());
+    }
+
+    const projectId = getProjectId(req);
+    const userId = (req as any).userId || 'system';
+    const promptService = new PromptService(projectId);
+    const deploymentService = new DeploymentService(projectId, userId);
+
+    // Verify prompt exists
+    const prompt = await promptService.getById(promptId!);
+    if (!prompt) {
+      throw ApiError.notFound(`Prompt ${promptId} not found`);
+    }
+
+    await deploymentService.updateCanaryTraffic(promptId!, environment, parseResult.data);
+
+    res.json({
+      success: true,
+      message: `Canary traffic updated to ${traffic_percentage}%`,
+    });
+  } catch (error) {
+    next(error);
+  }
+});

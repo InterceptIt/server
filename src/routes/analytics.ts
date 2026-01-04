@@ -1,59 +1,35 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { z } from 'zod';
-import { LLMAnalyticsService, getAllPricing } from '../services/index.js';
+import { AnalyticsService } from '../services/index.js';
 import { ApiError } from '../middleware/error.js';
 import { getProjectId } from '../middleware/auth.js';
 
 export const analyticsRouter = Router();
 
 /**
- * Query schema for analytics endpoints
- */
-const AnalyticsQuerySchema = z.object({
-  start_time: z.string().datetime(),
-  end_time: z.string().datetime().optional(),
-  model: z.string().optional(),
-  provider: z.string().optional(),
-  period: z.enum(['hour', 'day']).optional().default('day'),
-  group_by: z.enum(['model', 'provider']).optional().default('model'),
-});
-
-/**
  * @swagger
- * /analytics/costs:
+ * /analytics/summary:
  *   get:
- *     summary: Get cost breakdown by model/day
+ *     summary: Get overall analytics summary
  *     description: |
- *       Returns daily cost data aggregated by model or provider.
- *       Useful for tracking spending trends over time.
+ *       Returns high-level metrics including total prompts, playground runs,
+ *       deployments, costs, and most used/expensive prompts.
  *     tags: [Analytics]
  *     parameters:
  *       - in: query
- *         name: start_time
- *         required: true
+ *         name: startDate
  *         schema:
  *           type: string
  *           format: date-time
- *         description: Start of the time range
+ *         description: Start date for filtering (ISO 8601)
  *       - in: query
- *         name: end_time
+ *         name: endDate
  *         schema:
  *           type: string
  *           format: date-time
- *         description: End of the time range (defaults to now)
- *       - in: query
- *         name: model
- *         schema:
- *           type: string
- *         description: Filter by specific model
- *       - in: query
- *         name: provider
- *         schema:
- *           type: string
- *         description: Filter by provider (openai, anthropic, etc.)
+ *         description: End date for filtering (ISO 8601)
  *     responses:
  *       200:
- *         description: Daily cost data
+ *         description: Analytics summary
  *         content:
  *           application/json:
  *             schema:
@@ -61,121 +37,39 @@ const AnalyticsQuerySchema = z.object({
  *               properties:
  *                 success:
  *                   type: boolean
- *                   example: true
- *                 data:
- *                   type: array
- *                   items:
- *                     $ref: '#/components/schemas/DailyCost'
- *       400:
- *         description: Invalid query parameters
- */
-analyticsRouter.get('/costs', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const parseResult = AnalyticsQuerySchema.safeParse(req.query);
-    
-    if (!parseResult.success) {
-      throw ApiError.badRequest('Invalid query parameters', parseResult.error.format());
-    }
-
-    const { start_time, end_time, model, provider } = parseResult.data;
-    const projectId = getProjectId(req);
-    const analyticsService = new LLMAnalyticsService(projectId);
-
-    // Use end_time or default to now
-    const endDate = end_time ? end_time.split('T')[0] : new Date().toISOString().split('T')[0];
-    const startDate = start_time.split('T')[0];
-
-    const dailyCosts = await analyticsService.getDailyCosts(
-      startDate!,
-      endDate!,
-      model,
-      provider
-    );
-
-    res.json({
-      success: true,
-      data: dailyCosts,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-/**
- * @swagger
- * /analytics/costs/summary:
- *   get:
- *     summary: Get total cost summary for a period
- *     description: |
- *       Returns aggregated cost summary including total cost, token usage,
- *       and request counts for the specified time period.
- *     tags: [Analytics]
- *     parameters:
- *       - in: query
- *         name: start_time
- *         required: true
- *         schema:
- *           type: string
- *           format: date-time
- *         description: Start of the time range
- *       - in: query
- *         name: end_time
- *         schema:
- *           type: string
- *           format: date-time
- *         description: End of the time range (defaults to now)
- *     responses:
- *       200:
- *         description: Cost summary
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
  *                 data:
  *                   type: object
  *                   properties:
+ *                     total_prompts:
+ *                       type: integer
+ *                     total_playground_runs:
+ *                       type: integer
+ *                     total_deployments:
+ *                       type: integer
  *                     total_cost:
  *                       type: number
- *                       example: 125.50
  *                     total_tokens:
  *                       type: integer
- *                       example: 1500000
- *                     total_requests:
- *                       type: integer
- *                       example: 5000
- *                     avg_cost_per_request:
+ *                     most_used_prompt:
+ *                       type: string
+ *                     most_expensive_prompt:
+ *                       type: string
+ *                     avg_cost_per_run:
  *                       type: number
- *                       example: 0.0251
- *                     top_models:
- *                       type: array
- *                       items:
- *                         type: object
- *                         properties:
- *                           model:
- *                             type: string
- *                           cost:
- *                             type: number
- *                           percentage:
- *                             type: number
  */
-analyticsRouter.get('/costs/summary', async (req: Request, res: Response, next: NextFunction) => {
+analyticsRouter.get('/summary', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const parseResult = AnalyticsQuerySchema.safeParse(req.query);
-    
-    if (!parseResult.success) {
-      throw ApiError.badRequest('Invalid query parameters', parseResult.error.format());
-    }
-
-    const { start_time, end_time } = parseResult.data;
     const projectId = getProjectId(req);
-    const analyticsService = new LLMAnalyticsService(projectId);
+    const analyticsService = new AnalyticsService(projectId);
 
-    const endTime = end_time || new Date().toISOString();
-    const summary = await analyticsService.getCostSummary(start_time, endTime);
+    const startDate = req.query['startDate'] 
+      ? new Date(req.query['startDate'] as string) 
+      : undefined;
+    const endDate = req.query['endDate'] 
+      ? new Date(req.query['endDate'] as string) 
+      : undefined;
+
+    const summary = await analyticsService.getAnalyticsSummary(startDate, endDate);
 
     res.json({
       success: true,
@@ -188,82 +82,53 @@ analyticsRouter.get('/costs/summary', async (req: Request, res: Response, next: 
 
 /**
  * @swagger
- * /analytics/costs/breakdown:
+ * /analytics/prompts/usage:
  *   get:
- *     summary: Get cost breakdown by model or provider
+ *     summary: Get prompt usage statistics
  *     description: |
- *       Returns cost data grouped by model or provider for the specified period.
- *       Useful for understanding which models are driving costs.
+ *       Returns usage stats for all prompts including call count, tokens,
+ *       cost, and latency metrics.
  *     tags: [Analytics]
  *     parameters:
  *       - in: query
- *         name: start_time
- *         required: true
+ *         name: startDate
  *         schema:
  *           type: string
  *           format: date-time
- *         description: Start of the time range
  *       - in: query
- *         name: end_time
+ *         name: endDate
  *         schema:
  *           type: string
  *           format: date-time
- *         description: End of the time range (defaults to now)
  *       - in: query
- *         name: group_by
+ *         name: limit
  *         schema:
- *           type: string
- *           enum: [model, provider]
- *           default: model
- *         description: Group results by model or provider
+ *           type: integer
+ *           default: 50
  *     responses:
  *       200:
- *         description: Cost breakdown
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 data:
- *                   type: array
- *                   items:
- *                     type: object
- *                     properties:
- *                       name:
- *                         type: string
- *                         example: gpt-4-turbo
- *                       cost:
- *                         type: number
- *                         example: 45.23
- *                       tokens:
- *                         type: integer
- *                       requests:
- *                         type: integer
- *                       percentage:
- *                         type: number
- *                         example: 36.5
+ *         description: Prompt usage statistics
  */
-analyticsRouter.get('/costs/breakdown', async (req: Request, res: Response, next: NextFunction) => {
+analyticsRouter.get('/prompts/usage', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const parseResult = AnalyticsQuerySchema.safeParse(req.query);
-    
-    if (!parseResult.success) {
-      throw ApiError.badRequest('Invalid query parameters', parseResult.error.format());
-    }
-
-    const { start_time, end_time, group_by } = parseResult.data;
     const projectId = getProjectId(req);
-    const analyticsService = new LLMAnalyticsService(projectId);
+    const analyticsService = new AnalyticsService(projectId);
 
-    const endTime = end_time || new Date().toISOString();
-    const breakdown = await analyticsService.getCostBreakdown(start_time, endTime, group_by);
+    const startDate = req.query['startDate'] 
+      ? new Date(req.query['startDate'] as string) 
+      : undefined;
+    const endDate = req.query['endDate'] 
+      ? new Date(req.query['endDate'] as string) 
+      : undefined;
+    const limit = req.query['limit'] 
+      ? parseInt(req.query['limit'] as string, 10) 
+      : 50;
+
+    const stats = await analyticsService.getPromptUsageStats(startDate, endDate, limit);
 
     res.json({
       success: true,
-      data: breakdown,
+      data: stats,
     });
   } catch (error) {
     next(error);
@@ -272,80 +137,44 @@ analyticsRouter.get('/costs/breakdown', async (req: Request, res: Response, next
 
 /**
  * @swagger
- * /analytics/tokens:
+ * /analytics/prompts/{promptId}/trend:
  *   get:
- *     summary: Get token usage over time
+ *     summary: Get usage trend for a specific prompt
  *     description: |
- *       Returns token usage data aggregated by hour or day.
- *       Includes both prompt and completion tokens.
+ *       Returns daily usage metrics for a prompt over a specified time period.
  *     tags: [Analytics]
  *     parameters:
- *       - in: query
- *         name: start_time
+ *       - in: path
+ *         name: promptId
  *         required: true
  *         schema:
  *           type: string
- *           format: date-time
- *         description: Start of the time range
+ *           format: uuid
  *       - in: query
- *         name: end_time
+ *         name: days
  *         schema:
- *           type: string
- *           format: date-time
- *         description: End of the time range (defaults to now)
- *       - in: query
- *         name: period
- *         schema:
- *           type: string
- *           enum: [hour, day]
- *           default: day
- *         description: Aggregation period
+ *           type: integer
+ *           default: 30
+ *         description: Number of days to look back
  *     responses:
  *       200:
- *         description: Token usage data
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 data:
- *                   type: array
- *                   items:
- *                     type: object
- *                     properties:
- *                       period:
- *                         type: string
- *                         format: date-time
- *                       prompt_tokens:
- *                         type: integer
- *                       completion_tokens:
- *                         type: integer
- *                       total_tokens:
- *                         type: integer
- *                       request_count:
- *                         type: integer
+ *         description: Prompt usage trend
  */
-analyticsRouter.get('/tokens', async (req: Request, res: Response, next: NextFunction) => {
+analyticsRouter.get('/prompts/:promptId/trend', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const parseResult = AnalyticsQuerySchema.safeParse(req.query);
-    
-    if (!parseResult.success) {
-      throw ApiError.badRequest('Invalid query parameters', parseResult.error.format());
-    }
-
-    const { start_time, end_time, period } = parseResult.data;
+    const { promptId } = req.params;
     const projectId = getProjectId(req);
-    const analyticsService = new LLMAnalyticsService(projectId);
+    const analyticsService = new AnalyticsService(projectId);
 
-    const endTime = end_time || new Date().toISOString();
-    const tokenUsage = await analyticsService.getTokenUsageByPeriod(start_time, endTime, period);
+    const days = req.query['days'] 
+      ? parseInt(req.query['days'] as string, 10) 
+      : 30;
+
+    const trend = await analyticsService.getPromptUsageTrend(promptId!, days);
 
     res.json({
       success: true,
-      data: tokenUsage,
+      data: trend,
     });
   } catch (error) {
     next(error);
@@ -354,60 +183,45 @@ analyticsRouter.get('/tokens', async (req: Request, res: Response, next: NextFun
 
 /**
  * @swagger
- * /analytics/models:
+ * /analytics/models/usage:
  *   get:
  *     summary: Get model usage statistics
  *     description: |
- *       Returns comprehensive statistics for each model used,
- *       including request counts, token usage, costs, and latency.
+ *       Returns usage stats for all models including call count, tokens,
+ *       cost, and latency metrics.
  *     tags: [Analytics]
  *     parameters:
  *       - in: query
- *         name: start_time
- *         required: true
+ *         name: startDate
  *         schema:
  *           type: string
  *           format: date-time
- *         description: Start of the time range
  *       - in: query
- *         name: end_time
+ *         name: endDate
  *         schema:
  *           type: string
  *           format: date-time
- *         description: End of the time range (defaults to now)
  *     responses:
  *       200:
  *         description: Model usage statistics
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 data:
- *                   type: array
- *                   items:
- *                     $ref: '#/components/schemas/ModelUsageStats'
  */
-analyticsRouter.get('/models', async (req: Request, res: Response, next: NextFunction) => {
+analyticsRouter.get('/models/usage', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const parseResult = AnalyticsQuerySchema.safeParse(req.query);
-    
-    if (!parseResult.success) {
-      throw ApiError.badRequest('Invalid query parameters', parseResult.error.format());
-    }
-
-    const { start_time, end_time } = parseResult.data;
     const projectId = getProjectId(req);
-    const analyticsService = new LLMAnalyticsService(projectId);
+    const analyticsService = new AnalyticsService(projectId);
 
-    const modelStats = await analyticsService.getModelUsageStats(start_time, end_time);
+    const startDate = req.query['startDate'] 
+      ? new Date(req.query['startDate'] as string) 
+      : undefined;
+    const endDate = req.query['endDate'] 
+      ? new Date(req.query['endDate'] as string) 
+      : undefined;
+
+    const stats = await analyticsService.getModelUsageStats(startDate, endDate);
 
     res.json({
       success: true,
-      data: modelStats,
+      data: stats,
     });
   } catch (error) {
     next(error);
@@ -416,231 +230,37 @@ analyticsRouter.get('/models', async (req: Request, res: Response, next: NextFun
 
 /**
  * @swagger
- * /analytics/latency:
+ * /analytics/deployments/history:
  *   get:
- *     summary: Get latency percentiles by model
+ *     summary: Get deployment history
  *     description: |
- *       Returns latency percentiles (p50, p90, p95, p99) for each model.
- *       Helps identify performance patterns and outliers.
+ *       Returns deployment activity over time grouped by environment.
  *     tags: [Analytics]
  *     parameters:
  *       - in: query
- *         name: start_time
- *         required: true
+ *         name: days
  *         schema:
- *           type: string
- *           format: date-time
- *         description: Start of the time range
- *       - in: query
- *         name: end_time
- *         schema:
- *           type: string
- *           format: date-time
- *         description: End of the time range (defaults to now)
- *       - in: query
- *         name: model
- *         schema:
- *           type: string
- *         description: Filter by specific model
+ *           type: integer
+ *           default: 30
+ *         description: Number of days to look back
  *     responses:
  *       200:
- *         description: Latency percentiles
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 data:
- *                   type: array
- *                   items:
- *                     type: object
- *                     properties:
- *                       model:
- *                         type: string
- *                         example: gpt-4-turbo
- *                       p50:
- *                         type: number
- *                         example: 450.5
- *                       p90:
- *                         type: number
- *                         example: 1200.3
- *                       p95:
- *                         type: number
- *                         example: 1800.7
- *                       p99:
- *                         type: number
- *                         example: 3500.2
- *                       avg:
- *                         type: number
- *                         example: 650.8
- *                       min:
- *                         type: number
- *                       max:
- *                         type: number
+ *         description: Deployment history
  */
-analyticsRouter.get('/latency', async (req: Request, res: Response, next: NextFunction) => {
+analyticsRouter.get('/deployments/history', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const parseResult = AnalyticsQuerySchema.safeParse(req.query);
-    
-    if (!parseResult.success) {
-      throw ApiError.badRequest('Invalid query parameters', parseResult.error.format());
-    }
-
-    const { start_time, end_time, model } = parseResult.data;
     const projectId = getProjectId(req);
-    const analyticsService = new LLMAnalyticsService(projectId);
+    const analyticsService = new AnalyticsService(projectId);
 
-    const endTime = end_time || new Date().toISOString();
-    const latencyStats = await analyticsService.getLatencyPercentiles(start_time, endTime, model);
+    const days = req.query['days'] 
+      ? parseInt(req.query['days'] as string, 10) 
+      : 30;
 
-    res.json({
-      success: true,
-      data: latencyStats,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-/**
- * @swagger
- * /analytics/tools:
- *   get:
- *     summary: Get tool call statistics
- *     description: |
- *       Returns statistics for function/tool calls made by LLMs,
- *       including call counts, success rates, and latency.
- *     tags: [Analytics]
- *     parameters:
- *       - in: query
- *         name: start_time
- *         required: true
- *         schema:
- *           type: string
- *           format: date-time
- *         description: Start of the time range
- *       - in: query
- *         name: end_time
- *         schema:
- *           type: string
- *           format: date-time
- *         description: End of the time range (defaults to now)
- *     responses:
- *       200:
- *         description: Tool call statistics
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 data:
- *                   type: array
- *                   items:
- *                     type: object
- *                     properties:
- *                       tool_name:
- *                         type: string
- *                         example: search_documents
- *                       call_count:
- *                         type: integer
- *                         example: 1500
- *                       success_rate:
- *                         type: number
- *                         example: 0.98
- *                       avg_latency_ms:
- *                         type: number
- *                         example: 235.5
- */
-analyticsRouter.get('/tools', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const parseResult = AnalyticsQuerySchema.safeParse(req.query);
-    
-    if (!parseResult.success) {
-      throw ApiError.badRequest('Invalid query parameters', parseResult.error.format());
-    }
-
-    const { start_time, end_time } = parseResult.data;
-    const projectId = getProjectId(req);
-    const analyticsService = new LLMAnalyticsService(projectId);
-
-    const endTime = end_time || new Date().toISOString();
-    const toolStats = await analyticsService.getToolCallStats(start_time, endTime);
+    const history = await analyticsService.getDeploymentHistory(days);
 
     res.json({
       success: true,
-      data: toolStats,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-/**
- * @swagger
- * /analytics/pricing:
- *   get:
- *     summary: Get all available model pricing
- *     description: |
- *       Returns the current pricing table for all supported LLM models.
- *       Prices are per 1M tokens in USD.
- *     tags: [Analytics]
- *     security: []
- *     responses:
- *       200:
- *         description: Model pricing table
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 data:
- *                   type: object
- *                   additionalProperties:
- *                     type: object
- *                     properties:
- *                       prompt:
- *                         type: number
- *                         description: Price per 1M prompt tokens
- *                       completion:
- *                         type: number
- *                         description: Price per 1M completion tokens
- *                       cached:
- *                         type: number
- *                         description: Price per 1M cached tokens
- *                 meta:
- *                   type: object
- *                   properties:
- *                     currency:
- *                       type: string
- *                       example: USD
- *                     pricing_unit:
- *                       type: string
- *                       example: "per 1M tokens"
- *                     last_updated:
- *                       type: string
- *                       example: "2024-12"
- */
-analyticsRouter.get('/pricing', async (_req: Request, res: Response, next: NextFunction) => {
-  try {
-    const pricing = getAllPricing();
-
-    res.json({
-      success: true,
-      data: pricing,
-      meta: {
-        currency: 'USD',
-        pricing_unit: 'per 1M tokens',
-        last_updated: '2024-12',
-      },
+      data: history,
     });
   } catch (error) {
     next(error);

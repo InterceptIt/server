@@ -19,6 +19,7 @@ export { VariableTransformer } from './prompt/variable.service.js';
 export type { RenderResult, RenderError } from './prompt/variable.service.js';
 export { ExampleService } from './prompt/example.service.js';
 export { DeploymentService } from './prompt/deployment.service.js';
+export { AnalyticsService } from './prompt/analytics.service.js';
 
 export { 
   BufferService, 

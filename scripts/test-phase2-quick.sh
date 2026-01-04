@@ -154,6 +154,12 @@ echo -e "${YELLOW}--- Prompt Serving ---${NC}"
 PROMPT_NAME=$(echo "$PROMPT_RESPONSE" | jq -r '.data.name')
 test_api "Serve Prompt" "GET" "/serve/$PROMPT_NAME?env=production" ""
 
+# 10. Analytics
+echo -e "${YELLOW}--- Analytics ---${NC}"
+test_api "Analytics Summary" "GET" "/analytics/summary" ""
+test_api "Prompt Usage Stats" "GET" "/analytics/prompts/usage?limit=10" ""
+test_api "Model Usage Stats" "GET" "/analytics/models/usage" ""
+
 # Summary
 echo ""
 echo -e "${YELLOW}========================================${NC}"

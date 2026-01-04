@@ -5,4 +5,5 @@ export { MacroResolver, MacroResolutionError, CircularDependencyError } from './
 export { VariableTransformer } from './variable.service.js';
 export { ExampleService } from './example.service.js';
 export { DeploymentService } from './deployment.service.js';
+export { AnalyticsService } from './analytics.service.js';
 

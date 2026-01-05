@@ -1,0 +1,765 @@
+{
+  "info": {
+    "name": "Intercept AI - Phase 3: Cost & Performance APIs",
+    "description": "Complete API collection for Cost Tracking, Budget Management, Performance Analytics, Cache & Rate Limits",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "value",
+        "value": "{{API_KEY}}",
+        "type": "string"
+      },
+      {
+        "key": "key",
+        "value": "x-api-key",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "BASE_URL",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "API_KEY",
+      "value": "int_test-project_sk_test123",
+      "type": "string"
+    },
+    {
+      "key": "PROJECT_ID",
+      "value": "test-project",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Cost Tracking",
+      "item": [
+        {
+          "name": "Get Cost Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has success field\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property('success');",
+                  "    pm.expect(jsonData.success).to.be.true;",
+                  "});",
+                  "",
+                  "pm.test(\"Response has data with cost metrics\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property('data');",
+                  "    pm.expect(jsonData.data).to.have.property('total_cost');",
+                  "    pm.expect(jsonData.data).to.have.property('total_requests');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/costs?start_time=2025-01-01T00:00:00Z&granularity=daily",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "costs"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2025-01-01T00:00:00Z"
+                },
+                {
+                  "key": "granularity",
+                  "value": "daily"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Cost by Tag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has breakdown data\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('breakdown');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/costs/by-tag?tag_key=team&start_time=2025-01-01T00:00:00Z",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "costs", "by-tag"],
+              "query": [
+                {
+                  "key": "tag_key",
+                  "value": "team"
+                },
+                {
+                  "key": "start_time",
+                  "value": "2025-01-01T00:00:00Z"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Compare Model Costs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has comparisons\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('comparisons');",
+                  "    pm.expect(jsonData.data.comparisons).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"models\": [\n    {\"model\": \"gpt-4-turbo\", \"provider\": \"openai\"},\n    {\"model\": \"claude-3-sonnet\", \"provider\": \"anthropic\"},\n    {\"model\": \"gemini-1.5-pro\", \"provider\": \"google\"}\n  ],\n  \"input_tokens\": 1000,\n  \"output_tokens\": 500\n}"
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/costs/compare",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "costs", "compare"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Budget Management",
+      "item": [
+        {
+          "name": "Create Budget",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test(\"Budget created with ID\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('budget_id');",
+                  "    pm.collectionVariables.set('BUDGET_ID', jsonData.data.budget_id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope_type\": \"project\",\n  \"scope_value\": \"test-project\",\n  \"budget_amount\": 1000.00,\n  \"period\": \"monthly\",\n  \"alert_thresholds\": [50, 80, 100]\n}"
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/budgets",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "budgets"]
+            }
+          }
+        },
+        {
+          "name": "Get Budgets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response is array\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/budgets",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "budgets"]
+            }
+          }
+        },
+        {
+          "name": "Get Budget by ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has budget status\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('status');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/budgets/{{BUDGET_ID}}",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "budgets", "{{BUDGET_ID}}"]
+            }
+          }
+        },
+        {
+          "name": "Get Cost Forecast",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Forecast has predicted cost\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('predicted_cost');",
+                  "    pm.expect(jsonData.data).to.have.property('trend');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/costs/forecast?days=30",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "costs", "forecast"],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "30"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Detect Cost Anomalies",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has anomalies array\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('anomalies');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/costs/anomalies?hours=24",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "costs", "anomalies"],
+              "query": [
+                {
+                  "key": "hours",
+                  "value": "24"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Performance Analytics",
+      "item": [
+        {
+          "name": "Get Latency Percentiles",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has latency metrics\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('current');",
+                  "    pm.expect(jsonData.data.current).to.have.property('p50');",
+                  "    pm.expect(jsonData.data.current).to.have.property('p95');",
+                  "    pm.expect(jsonData.data.current).to.have.property('p99');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/latency?start_time=2025-01-01T00:00:00Z&granularity=hour",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "latency"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2025-01-01T00:00:00Z"
+                },
+                {
+                  "key": "granularity",
+                  "value": "hour"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Slowest Requests",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response is array\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/latency/slowest?limit=10",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "latency", "slowest"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Throughput Metrics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has throughput data\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('current_rps');",
+                  "    pm.expect(jsonData.data).to.have.property('peak_rps');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/throughput?start_time=2025-01-01T00:00:00Z",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "throughput"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2025-01-01T00:00:00Z"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Token Efficiency",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has efficiency data\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('efficiency_ratio');",
+                  "    pm.expect(jsonData.data).to.have.property('wasteful_prompts');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/token-efficiency?start_time=2025-01-01T00:00:00Z",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "token-efficiency"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2025-01-01T00:00:00Z"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Capacity Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response is array\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/capacity",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "capacity"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Cache Analytics",
+      "item": [
+        {
+          "name": "Get Cache Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has cache metrics\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('overall_hit_rate');",
+                  "    pm.expect(jsonData.data).to.have.property('total_cost_saved');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/cache/summary?start_time=2025-01-01T00:00:00Z",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "cache", "summary"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2025-01-01T00:00:00Z"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Cache ROI",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response is array\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/cache/roi",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "cache", "roi"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Rate Limits",
+      "item": [
+        {
+          "name": "Get Rate Limit Incidents",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response is array\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/rate-limits/incidents?hours=24",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "rate-limits", "incidents"],
+              "query": [
+                {
+                  "key": "hours",
+                  "value": "24"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Rate Limit Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has summary data\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.have.property('total_incidents');",
+                  "    pm.expect(jsonData.data).to.have.property('quota_status');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/rate-limits/summary?hours=24",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "rate-limits", "summary"],
+              "query": [
+                {
+                  "key": "hours",
+                  "value": "24"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Cost Tags",
+      "item": [
+        {
+          "name": "Add Cost Tags to Trace",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test(\"Tags created\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tags\": {\n    \"team\": \"ml-team\",\n    \"feature\": \"search\",\n    \"environment\": \"production\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/traces/{{TRACE_ID}}/tags",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "traces", "{{TRACE_ID}}", "tags"]
+            }
+          }
+        },
+        {
+          "name": "Get Tag Keys",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response is array\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.data).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{BASE_URL}}/api/v1/analytics/tags/keys",
+              "host": ["{{BASE_URL}}"],
+              "path": ["api", "v1", "analytics", "tags", "keys"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
+

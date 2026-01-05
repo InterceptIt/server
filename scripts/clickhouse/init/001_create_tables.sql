@@ -275,3 +275,181 @@ ALTER TABLE spans ADD INDEX idx_model model TYPE bloom_filter() GRANULARITY 1;
 -- Index for span search by type
 ALTER TABLE spans ADD INDEX idx_type type TYPE set(10) GRANULARITY 1;
 
+-- ============================================
+-- PHASE 3: COST & PERFORMANCE TRACKING
+-- ============================================
+
+-- Cost Rollups Table
+CREATE TABLE IF NOT EXISTS cost_rollups (
+    rollup_id UUID DEFAULT generateUUIDv4(),
+    project_id UUID,
+    time_bucket DateTime64(3),
+    granularity Enum8('hourly' = 1, 'daily' = 2, 'monthly' = 3),
+    model String,
+    provider String,
+    total_cost Decimal64(8),
+    input_tokens UInt64,
+    output_tokens UInt64,
+    total_tokens UInt64,
+    request_count UInt32,
+    avg_cost_per_request Decimal64(8),
+    tags String DEFAULT '{}',
+    created_at DateTime64(3) DEFAULT now64(3)
+)
+ENGINE = SummingMergeTree()
+PARTITION BY (toYYYYMM(time_bucket), granularity)
+ORDER BY (project_id, time_bucket, model, provider);
+
+-- Budget Configuration Table
+CREATE TABLE IF NOT EXISTS budget_config (
+    budget_id UUID DEFAULT generateUUIDv4(),
+    project_id UUID,
+    scope_type Enum8('project' = 1, 'tag' = 2, 'team' = 3, 'feature' = 4, 'customer' = 5),
+    scope_value String,
+    budget_amount Decimal64(8),
+    period Enum8('daily' = 1, 'weekly' = 2, 'monthly' = 3),
+    alert_thresholds String DEFAULT '[50, 80, 100]',
+    alert_channels String DEFAULT '[]',
+    is_active Bool DEFAULT true,
+    created_at DateTime64(3) DEFAULT now64(3),
+    updated_at DateTime64(3) DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(updated_at)
+ORDER BY (project_id, budget_id);
+
+-- Budget Alerts Table
+CREATE TABLE IF NOT EXISTS budget_alerts (
+    alert_id UUID DEFAULT generateUUIDv4(),
+    budget_id UUID,
+    project_id UUID,
+    alert_type Enum8('threshold' = 1, 'exceeded' = 2, 'forecast' = 3),
+    threshold_percentage UInt8,
+    current_spend Decimal64(8),
+    budget_amount Decimal64(8),
+    message String,
+    notified Bool DEFAULT false,
+    created_at DateTime64(3) DEFAULT now64(3)
+)
+ENGINE = MergeTree()
+PARTITION BY toYYYYMM(created_at)
+ORDER BY (project_id, budget_id, created_at);
+
+-- Cost Tags Table
+CREATE TABLE IF NOT EXISTS cost_tags (
+    tag_id UUID DEFAULT generateUUIDv4(),
+    trace_id UUID,
+    project_id UUID,
+    key String,
+    value String,
+    created_at DateTime64(3) DEFAULT now64(3)
+)
+ENGINE = MergeTree()
+PARTITION BY toYYYYMM(created_at)
+ORDER BY (trace_id, key, created_at);
+
+-- Latency Percentiles Table
+CREATE TABLE IF NOT EXISTS latency_percentiles (
+    metric_id UUID DEFAULT generateUUIDv4(),
+    project_id UUID,
+    time_bucket DateTime64(3),
+    granularity Enum8('minute' = 1, 'hour' = 2, 'day' = 3),
+    model String DEFAULT '',
+    provider String DEFAULT '',
+    span_type String DEFAULT '',
+    p50 Float64,
+    p95 Float64,
+    p99 Float64,
+    avg Float64,
+    min Float64,
+    max Float64,
+    request_count UInt32,
+    created_at DateTime64(3) DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(created_at)
+PARTITION BY (toYYYYMM(time_bucket), granularity)
+ORDER BY (project_id, time_bucket, granularity, model, provider, span_type);
+
+-- Throughput Metrics Table
+CREATE TABLE IF NOT EXISTS throughput_metrics (
+    metric_id UUID DEFAULT generateUUIDv4(),
+    project_id UUID,
+    time_bucket DateTime64(3),
+    granularity Enum8('minute' = 1, 'hour' = 2, 'day' = 3),
+    requests_per_second Float64,
+    concurrent_users UInt32,
+    peak_concurrent UInt32,
+    total_requests UInt64,
+    created_at DateTime64(3) DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(created_at)
+PARTITION BY (toYYYYMM(time_bucket), granularity)
+ORDER BY (project_id, time_bucket, granularity);
+
+-- Token Efficiency Table
+CREATE TABLE IF NOT EXISTS token_efficiency (
+    metric_id UUID DEFAULT generateUUIDv4(),
+    project_id UUID,
+    time_bucket DateTime64(3),
+    granularity Enum8('hour' = 1, 'day' = 2),
+    prompt_id String DEFAULT '',
+    model String,
+    provider String,
+    avg_prompt_tokens Float64,
+    avg_completion_tokens Float64,
+    efficiency_ratio Float64,
+    waste_score Float64,
+    total_requests UInt32,
+    created_at DateTime64(3) DEFAULT now64(3)
+)
+ENGINE = SummingMergeTree()
+PARTITION BY (toYYYYMM(time_bucket), granularity)
+ORDER BY (project_id, time_bucket, granularity, model, provider);
+
+-- Cache Events Table
+CREATE TABLE IF NOT EXISTS cache_events (
+    event_id UUID DEFAULT generateUUIDv4(),
+    project_id UUID,
+    timestamp DateTime64(9),
+    cache_type Enum8('prompt' = 1, 'embedding' = 2, 'kv' = 3, 'semantic' = 4),
+    event_type Enum8('hit' = 1, 'miss' = 2, 'eviction' = 3, 'invalidation' = 4),
+    cache_key String,
+    cost_saved Decimal64(8),
+    latency_saved_ms UInt32,
+    created_at DateTime64(3) DEFAULT now64(3)
+)
+ENGINE = MergeTree()
+PARTITION BY toYYYYMM(created_at)
+ORDER BY (project_id, cache_type, event_type, created_at);
+
+-- Quota Usage Table
+CREATE TABLE IF NOT EXISTS quota_usage (
+    usage_id UUID DEFAULT generateUUIDv4(),
+    project_id UUID,
+    provider String,
+    timestamp DateTime64(3),
+    quota_type Enum8('rpm' = 1, 'tpm' = 2, 'daily' = 3, 'monthly' = 4),
+    usage UInt64,
+    limit UInt64,
+    percentage_used Float32,
+    created_at DateTime64(3) DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(created_at)
+PARTITION BY toYYYYMM(timestamp)
+ORDER BY (project_id, provider, quota_type, timestamp);
+
+-- Rate Limit Incidents Table
+CREATE TABLE IF NOT EXISTS rate_limit_incidents (
+    incident_id UUID DEFAULT generateUUIDv4(),
+    project_id UUID,
+    provider String,
+    timestamp DateTime64(3),
+    limit_type String,
+    message String,
+    retry_count UInt32,
+    successful_retry Bool,
+    created_at DateTime64(3) DEFAULT now64(3)
+)
+ENGINE = MergeTree()
+PARTITION BY toYYYYMM(created_at)
+ORDER BY (project_id, provider, created_at);
+

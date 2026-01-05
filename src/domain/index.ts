@@ -7,4 +7,5 @@ export * from './prompt.js';
 export * from './folder.js';
 export * from './cost.js';
 export * from './performance.js';
+export * from './cache.js';
 

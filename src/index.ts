@@ -16,6 +16,7 @@ import { promptsRouter } from './routes/prompts.js';
 import { playgroundRouter } from './routes/playground.js';
 import { costRouter } from './routes/cost.js';
 import { performanceRouter } from './routes/performance.js';
+import { cacheRouter } from './routes/cache.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { authMiddleware } from './middleware/auth.js';
 import { startBufferService, stopBufferService, rabbitmqService } from './services/index.js';
@@ -87,6 +88,7 @@ function createApp() {
   app.use('/api/v1/analytics', analyticsRouter);
   app.use('/api/v1/analytics', costRouter);  // Cost tracking (Phase 3)
   app.use('/api/v1/analytics', performanceRouter);  // Performance analytics (Phase 3)
+  app.use('/api/v1/analytics', cacheRouter);  // Cache & rate limits (Phase 3)
   app.use('/api/v1', costRouter);  // Cost tags on traces (Phase 3)
   app.use('/api/v1/rag', ragRouter);
   app.use('/api/v1', otelRouter);  // OpenTelemetry receiver

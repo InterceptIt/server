@@ -663,12 +663,12 @@ function detectAnomaly(current: number, historical: number[]): Anomaly | null {
 #### Week 3-4: Pricing Tier Support
 
 **Backend Deliverables:**
-- [ ] Implement tiered pricing engine (volume discounts)
-- [ ] Build pricing tier detection
-- [ ] Create multi-provider cost comparison API
-- [ ] Add batch pricing calculation (50% discount)
-- [ ] Implement custom pricing (enterprise rates)
-- [ ] Build pricing changelog
+- [x] Implement tiered pricing engine (volume discounts)
+- [x] Build pricing tier detection
+- [x] Create multi-provider cost comparison API
+- [x] Add batch pricing calculation (50% discount)
+- [x] Implement custom pricing (enterprise rates)
+- [x] Build pricing changelog
 
 **Success Criteria:**
 - ✅ Volume discounts applied automatically

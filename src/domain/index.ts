@@ -6,4 +6,5 @@ export * from './session.js';
 export * from './prompt.js';
 export * from './folder.js';
 export * from './cost.js';
+export * from './performance.js';
 

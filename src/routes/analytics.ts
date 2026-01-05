@@ -1,7 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { AnalyticsService } from '../services/index.js';
 import { LLMAnalyticsService } from '../services/llm-analytics.service.js';
-import { PricingService } from '../services/llm/pricing.service.js';
 import { ApiError } from '../middleware/error.js';
 import { getProjectId } from '../middleware/auth.js';
 
@@ -560,7 +559,8 @@ analyticsRouter.get('/tools', async (req: Request, res: Response, next: NextFunc
  */
 analyticsRouter.get('/pricing', async (_req: Request, res: Response, next: NextFunction) => {
   try {
-    const pricing = PricingService.getAllPricing();
+    const { getAllPricing } = await import('../services/llm/pricing.service.js');
+    const pricing = getAllPricing();
 
     const pricingArray = Object.entries(pricing).map(([model, info]) => ({
       model,

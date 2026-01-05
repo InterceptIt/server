@@ -324,3 +324,4 @@ class RabbitMQService {
 export const rabbitmqService = new RabbitMQService();
 
 
+

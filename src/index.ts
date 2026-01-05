@@ -14,6 +14,7 @@ import { otelRouter } from './routes/otel.js';
 import { sessionsRouter } from './routes/sessions.js';
 import { promptsRouter } from './routes/prompts.js';
 import { playgroundRouter } from './routes/playground.js';
+import { costRouter } from './routes/cost.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { authMiddleware } from './middleware/auth.js';
 import { startBufferService, stopBufferService, rabbitmqService } from './services/index.js';
@@ -83,6 +84,8 @@ function createApp() {
   app.use('/api/v1', promptsRouter);  // Prompt management (Phase 2)
   app.use('/api/v1', playgroundRouter);  // Playground (Phase 2)
   app.use('/api/v1/analytics', analyticsRouter);
+  app.use('/api/v1/analytics', costRouter);  // Cost tracking (Phase 3)
+  app.use('/api/v1', costRouter);  // Cost tags on traces (Phase 3)
   app.use('/api/v1/rag', ragRouter);
   app.use('/api/v1', otelRouter);  // OpenTelemetry receiver
 

@@ -15,7 +15,22 @@ import {
   deleteCostTags,
   getCostTagStats,
 } from '../services/cost/index.js';
-import { CostQuerySchema, CreateCostTagSchema } from '../domain/cost.js';
+import {
+  createBudget,
+  getBudgets,
+  getBudgetById,
+  updateBudget,
+  deleteBudget,
+  getBudgetStatus,
+  getBudgetAlerts,
+  checkBudgets,
+} from '../services/cost/index.js';
+import {
+  forecastCost,
+  detectCostAnomalies,
+  projectEndOfPeriodCost,
+} from '../services/cost/index.js';
+import { CostQuerySchema, CreateCostTagSchema, CreateBudgetSchema } from '../domain/cost.js';
 import { getProjectId } from '../middleware/auth.js';
 
 export const costRouter = Router();
@@ -516,6 +531,411 @@ costRouter.post('/costs/backfill', async (req, res, next) => {
     });
   } catch (error) {
     logger.error({ error }, 'Failed to backfill costs');
+    next(error);
+  }
+});
+
+/**
+ * Budget Management Endpoints
+ */
+
+/**
+ * @swagger
+ * /budgets:
+ *   post:
+ *     summary: Create budget
+ *     description: Create a new budget configuration
+ *     tags: [Budgets]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - scope_type
+ *               - scope_value
+ *               - budget_amount
+ *               - period
+ *             properties:
+ *               scope_type:
+ *                 type: string
+ *                 enum: [project, tag, team, feature, customer]
+ *               scope_value:
+ *                 type: string
+ *               budget_amount:
+ *                 type: number
+ *               period:
+ *                 type: string
+ *                 enum: [daily, weekly, monthly]
+ *               alert_thresholds:
+ *                 type: array
+ *                 items:
+ *                   type: number
+ *               alert_channels:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *     responses:
+ *       201:
+ *         description: Budget created
+ */
+costRouter.post('/budgets', async (req, res, next) => {
+  try {
+    const projectId = getProjectId(req);
+    const data = CreateBudgetSchema.parse({
+      ...req.body,
+      project_id: projectId,
+    });
+    
+    const budget = await createBudget(data);
+    
+    res.status(201).json({
+      success: true,
+      data: budget,
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to create budget');
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /budgets:
+ *   get:
+ *     summary: List budgets
+ *     description: Get all budgets for a project
+ *     tags: [Budgets]
+ *     responses:
+ *       200:
+ *         description: List of budgets
+ */
+costRouter.get('/budgets', async (req, res, next) => {
+  try {
+    const projectId = getProjectId(req);
+    const budgets = await getBudgets(projectId);
+    
+    res.json({
+      success: true,
+      data: budgets,
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to get budgets');
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /budgets/{budgetId}:
+ *   get:
+ *     summary: Get budget
+ *     description: Get budget details with current status
+ *     tags: [Budgets]
+ *     parameters:
+ *       - in: path
+ *         name: budgetId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     responses:
+ *       200:
+ *         description: Budget details
+ */
+costRouter.get('/budgets/:budgetId', async (req, res, next) => {
+  try {
+    const { budgetId } = req.params;
+    const budget = await getBudgetById(budgetId);
+    
+    if (!budget) {
+      res.status(404).json({
+        success: false,
+        error: 'Budget not found',
+      });
+      return;
+    }
+    
+    const status = await getBudgetStatus(budgetId);
+    
+    res.json({
+      success: true,
+      data: {
+        ...budget,
+        status,
+      },
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to get budget');
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /budgets/{budgetId}:
+ *   patch:
+ *     summary: Update budget
+ *     description: Update budget configuration
+ *     tags: [Budgets]
+ *     parameters:
+ *       - in: path
+ *         name: budgetId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *     responses:
+ *       200:
+ *         description: Budget updated
+ */
+costRouter.patch('/budgets/:budgetId', async (req, res, next) => {
+  try {
+    const { budgetId } = req.params;
+    const updates = req.body;
+    
+    const budget = await updateBudget(budgetId, updates);
+    
+    if (!budget) {
+      res.status(404).json({
+        success: false,
+        error: 'Budget not found',
+      });
+      return;
+    }
+    
+    res.json({
+      success: true,
+      data: budget,
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to update budget');
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /budgets/{budgetId}:
+ *   delete:
+ *     summary: Delete budget
+ *     description: Soft delete budget
+ *     tags: [Budgets]
+ *     parameters:
+ *       - in: path
+ *         name: budgetId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     responses:
+ *       204:
+ *         description: Budget deleted
+ */
+costRouter.delete('/budgets/:budgetId', async (req, res, next) => {
+  try {
+    const { budgetId } = req.params;
+    await deleteBudget(budgetId);
+    
+    res.status(204).send();
+  } catch (error) {
+    logger.error({ error }, 'Failed to delete budget');
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /budgets/{budgetId}/alerts:
+ *   get:
+ *     summary: Get budget alerts
+ *     description: Get alert history for a budget
+ *     tags: [Budgets]
+ *     parameters:
+ *       - in: path
+ *         name: budgetId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 50
+ *     responses:
+ *       200:
+ *         description: Budget alerts
+ */
+costRouter.get('/budgets/:budgetId/alerts', async (req, res, next) => {
+  try {
+    const { budgetId } = req.params;
+    const limit = parseInt(req.query.limit as string) || 50;
+    
+    const alerts = await getBudgetAlerts(budgetId, limit);
+    
+    res.json({
+      success: true,
+      data: alerts,
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to get budget alerts');
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /analytics/budgets/check:
+ *   post:
+ *     summary: Check budgets
+ *     description: Check all budgets and create alerts if needed
+ *     tags: [Budgets]
+ *     responses:
+ *       200:
+ *         description: Budget check complete
+ */
+costRouter.post('/budgets/check', async (req, res, next) => {
+  try {
+    const projectId = getProjectId(req);
+    const alerts = await checkBudgets(projectId);
+    
+    res.json({
+      success: true,
+      data: {
+        alerts_created: alerts.length,
+        alerts,
+      },
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to check budgets');
+    next(error);
+  }
+});
+
+/**
+ * Forecasting Endpoints
+ */
+
+/**
+ * @swagger
+ * /analytics/costs/forecast:
+ *   get:
+ *     summary: Forecast costs
+ *     description: Predict future costs using ML
+ *     tags: [Cost Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: days
+ *         schema:
+ *           type: integer
+ *           default: 30
+ *         description: Number of days to forecast
+ *     responses:
+ *       200:
+ *         description: Cost forecast
+ */
+costRouter.get('/costs/forecast', async (req, res, next) => {
+  try {
+    const projectId = getProjectId(req);
+    const days = parseInt(req.query.days as string) || 30;
+    
+    const forecast = await forecastCost(projectId, days);
+    
+    res.json({
+      success: true,
+      data: forecast,
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to forecast costs');
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /analytics/costs/anomalies:
+ *   get:
+ *     summary: Detect cost anomalies
+ *     description: Find unusual cost spikes or drops
+ *     tags: [Cost Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: hours
+ *         schema:
+ *           type: integer
+ *           default: 24
+ *         description: Hours to check
+ *     responses:
+ *       200:
+ *         description: Cost anomalies
+ */
+costRouter.get('/costs/anomalies', async (req, res, next) => {
+  try {
+    const projectId = getProjectId(req);
+    const hours = parseInt(req.query.hours as string) || 24;
+    
+    const anomalies = await detectCostAnomalies(projectId, hours);
+    
+    res.json({
+      success: true,
+      data: {
+        anomaly_count: anomalies.length,
+        anomalies,
+      },
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to detect anomalies');
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /analytics/costs/projection:
+ *   get:
+ *     summary: Project end-of-period cost
+ *     description: Estimate total cost by end of period
+ *     tags: [Cost Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: period
+ *         required: true
+ *         schema:
+ *           type: string
+ *           enum: [daily, weekly, monthly]
+ *     responses:
+ *       200:
+ *         description: Cost projection
+ */
+costRouter.get('/costs/projection', async (req, res, next) => {
+  try {
+    const projectId = getProjectId(req);
+    const period = req.query.period as 'daily' | 'weekly' | 'monthly';
+    
+    if (!period || !['daily', 'weekly', 'monthly'].includes(period)) {
+      res.status(400).json({
+        success: false,
+        error: 'Invalid period. Must be daily, weekly, or monthly',
+      });
+      return;
+    }
+    
+    const projection = await projectEndOfPeriodCost(projectId, period);
+    
+    res.json({
+      success: true,
+      data: projection,
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to project costs');
     next(error);
   }
 });

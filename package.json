@@ -12,8 +12,11 @@
     "typecheck": "tsc --noEmit",
     "seed": "tsx scripts/seed.ts",
     "seed:large": "tsx scripts/seed.ts --traces=100",
+    "seed:mcp": "tsx scripts/seed-mcp-data.ts",
+    "seed:all": "npm run seed && npm run seed:mcp",
     "test": "tsx scripts/run-tests.ts",
     "test:api": "bash scripts/test-api.sh",
+    "test:mcp": "bash scripts/test-mcp-apis.sh",
     "test:all": "bash scripts/test-all-apis.sh"
   },
   "keywords": [

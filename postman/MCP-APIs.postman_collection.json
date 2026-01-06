@@ -1,0 +1,371 @@
+{
+  "info": {
+    "name": "Intercept MCP APIs - Phase 3.5",
+    "description": "API collection for MCP (Model Context Protocol) analytics endpoints",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001/api/v1"
+    },
+    {
+      "key": "projectId",
+      "value": "00000000-0000-0000-0000-000000000001"
+    }
+  ],
+  "item": [
+    {
+      "name": "MCP Overview",
+      "item": [
+        {
+          "name": "Get MCP Overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/mcp/overview",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "mcp", "overview"]
+            },
+            "description": "Get MCP usage overview including servers, operations, health metrics, and costs"
+          }
+        },
+        {
+          "name": "Get MCP Overview (with date range)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/mcp/overview?start_time=2024-01-01T00:00:00Z&end_time=2026-12-31T23:59:59Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "mcp", "overview"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "2024-01-01T00:00:00Z"
+                },
+                {
+                  "key": "end_time",
+                  "value": "2026-12-31T23:59:59Z"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "MCP Servers",
+      "item": [
+        {
+          "name": "List MCP Servers",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp/servers",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp", "servers"]
+            },
+            "description": "Get list of all MCP servers with their stats"
+          }
+        },
+        {
+          "name": "Get Server Tools",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp/servers/filesystem-server/tools",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp", "servers", "filesystem-server", "tools"]
+            },
+            "description": "Get tools for a specific MCP server"
+          }
+        },
+        {
+          "name": "Get Server Resources",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp/servers/filesystem-server/resources",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp", "servers", "filesystem-server", "resources"]
+            },
+            "description": "Get resources for a specific MCP server"
+          }
+        },
+        {
+          "name": "Get Server Prompts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp/servers/database-server/prompts",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp", "servers", "database-server", "prompts"]
+            },
+            "description": "Get prompts for a specific MCP server"
+          }
+        }
+      ]
+    },
+    {
+      "name": "MCP Tools Analytics",
+      "item": [
+        {
+          "name": "List MCP Tools",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/mcp/tools",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "mcp", "tools"]
+            },
+            "description": "Get list of all MCP tools with usage stats"
+          }
+        },
+        {
+          "name": "List MCP Tools (with limit)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/mcp/tools?limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "mcp", "tools"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Tool Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/mcp/tools/read_file",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "mcp", "tools", "read_file"]
+            },
+            "description": "Get detailed analytics for a specific tool"
+          }
+        },
+        {
+          "name": "Get Tool Detail (with server filter)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/mcp/tools/read_file?server_name=filesystem-server",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "mcp", "tools", "read_file"],
+              "query": [
+                {
+                  "key": "server_name",
+                  "value": "filesystem-server"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "MCP Resources Analytics",
+      "item": [
+        {
+          "name": "List MCP Resources",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/mcp/resources",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "mcp", "resources"]
+            },
+            "description": "Get list of all MCP resources with access stats"
+          }
+        },
+        {
+          "name": "List MCP Resources (with limit)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/mcp/resources?limit=5",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "mcp", "resources"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "MCP Prompts Analytics",
+      "item": [
+        {
+          "name": "List MCP Prompts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/mcp/prompts",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "mcp", "prompts"]
+            },
+            "description": "Get list of all MCP prompts with usage stats"
+          }
+        },
+        {
+          "name": "List MCP Prompts (with limit)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/mcp/prompts?limit=5",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "mcp", "prompts"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "MCP Errors Analytics",
+      "item": [
+        {
+          "name": "List MCP Errors",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/mcp/errors",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "mcp", "errors"]
+            },
+            "description": "Get list of MCP errors with counts"
+          }
+        },
+        {
+          "name": "List MCP Errors (with server filter)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-project-id",
+                "value": "{{projectId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/mcp/errors?server_name=filesystem-server",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics", "mcp", "errors"],
+              "query": [
+                {
+                  "key": "server_name",
+                  "value": "filesystem-server"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

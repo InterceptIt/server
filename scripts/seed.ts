@@ -88,7 +88,6 @@ function generateTraceInput(): object {
   return {
     query: randomChoice(USER_QUERIES),
     user_id: `user_${randomInt(1, 100)}`,
-    session_id: `sess_${uuid().slice(0, 8)}`,
     metadata: {
       platform: randomChoice(['web', 'mobile', 'api']),
       version: `${randomInt(1, 3)}.${randomInt(0, 9)}.${randomInt(0, 20)}`,
@@ -187,6 +186,7 @@ function generateSpanData(): ReturnType<typeof generateLLMSpanData> | ReturnType
 
 async function createTrace(options: SeedOptions, index: number): Promise<string> {
   const input = generateTraceInput();
+  const sessionId = uuid(); // Generate a proper UUID for session_id
   
   const response = await fetch(`${options.apiUrl}/api/v1/traces`, {
     method: 'POST',
@@ -198,12 +198,9 @@ async function createTrace(options: SeedOptions, index: number): Promise<string>
       name: randomChoice(TRACE_NAMES),
       input,
       user_id: (input as { user_id: string }).user_id,
-      session_id: (input as { session_id: string }).session_id,
+      session_id: sessionId,
       environment: randomChoice(['production', 'staging', 'development']),
-      tags: {
-        source: 'seed-generator',
-        index: index.toString(),
-      },
+      tags: ['seed-generator', `index-${index}`], // tags should be an array of strings
     }),
   });
 
@@ -225,22 +222,28 @@ async function createSpan(
   const spanData = generateSpanData();
   const startTime = new Date();
   
+  // Build request body - only include parent_span_id if it's not null
+  const requestBody: Record<string, unknown> = {
+    name: spanData.name,
+    type: spanData.type,
+    input: spanData.input,
+    metadata: {
+      depth,
+      generated: true,
+    },
+  };
+  
+  if (parentSpanId) {
+    requestBody.parent_span_id = parentSpanId;
+  }
+  
   const response = await fetch(`${options.apiUrl}/api/v1/traces/${traceId}/spans`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-API-Key': options.apiKey,
     },
-    body: JSON.stringify({
-      name: spanData.name,
-      type: spanData.type,
-      parent_span_id: parentSpanId,
-      input: spanData.input,
-      metadata: {
-        depth,
-        generated: true,
-      },
-    }),
+    body: JSON.stringify(requestBody),
   });
 
   if (!response.ok) {

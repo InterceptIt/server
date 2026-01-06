@@ -6,15 +6,15 @@ services:
     image: clickhouse/clickhouse-server:24.3
     container_name: intercept-clickhouse
     ports:
-      - "8123:8123"  # HTTP interface
-      - "9000:9000"  # Native interface
+      - "18123:8123"  # HTTP interface (mapped to 18123 to avoid conflicts)
+      - "19000:9000"  # Native interface (mapped to 19000 to avoid conflicts)
     volumes:
       - clickhouse_data:/var/lib/clickhouse
       - ./scripts/clickhouse/init:/docker-entrypoint-initdb.d
     environment:
       CLICKHOUSE_DB: intercept
       CLICKHOUSE_USER: default
-      CLICKHOUSE_PASSWORD: ""
+      CLICKHOUSE_PASSWORD: clickhouse123
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     ulimits:
       nofile:
@@ -59,7 +59,7 @@ services:
       MINIO_ROOT_PASSWORD: minioadmin
     command: server /data --console-address ":9001"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD", "mc", "ready", "local"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -95,7 +95,8 @@ services:
       CLICKHOUSE_PORT: 8123
       CLICKHOUSE_DATABASE: intercept
       CLICKHOUSE_USERNAME: default
-      CLICKHOUSE_PASSWORD: ""
+      CLICKHOUSE_PASSWORD: clickhouse123
+      RABBITMQ_ENABLED: "true"
       RABBITMQ_URL: amqp://intercept:intercept@rabbitmq:5672/intercept
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: minioadmin

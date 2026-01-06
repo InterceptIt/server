@@ -134,9 +134,10 @@ export class TraceService {
     }
 
     // Optional filters
-    if (queryParams.status) {
-      conditions.push('status = {status:String}');
-      params['status'] = queryParams.status;
+    if (queryParams.status && queryParams.status.length > 0) {
+      // Handle array of statuses with IN clause
+      conditions.push('status IN ({statuses:Array(String)})');
+      params['statuses'] = queryParams.status;
     }
 
     if (queryParams.user_id) {
@@ -159,7 +160,8 @@ export class TraceService {
     }
 
     if (queryParams.search) {
-      conditions.push('name ILIKE {search:String}');
+      // Search in trace name, user_id, and cast session_id to string for partial matching
+      conditions.push('(name ILIKE {search:String} OR user_id ILIKE {search:String} OR toString(session_id) ILIKE {search:String})');
       params['search'] = `%${queryParams.search}%`;
     }
 

@@ -78,7 +78,14 @@ export interface TraceWithSpans extends Trace {
 export const TraceQuerySchema = z.object({
   start_time: z.string().datetime(),
   end_time: z.string().datetime().optional(),
-  status: z.enum(['pending', 'running', 'success', 'error']).optional(),
+  // Accept single status or comma-separated list
+  status: z.string().optional().transform((val) => {
+    if (!val) return undefined;
+    const statuses = val.split(',').map(s => s.trim()).filter(Boolean);
+    const validStatuses = ['pending', 'running', 'success', 'error'];
+    const validatedStatuses = statuses.filter(s => validStatuses.includes(s));
+    return validatedStatuses.length > 0 ? validatedStatuses : undefined;
+  }),
   user_id: z.string().optional(),
   session_id: z.string().uuid().optional(),
   tags: z.array(z.string()).optional(),

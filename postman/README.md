@@ -121,3 +121,4 @@ npm run seed
 
 This will create realistic traces, spans, and cost data for testing.
 
+

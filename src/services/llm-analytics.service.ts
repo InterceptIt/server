@@ -275,13 +275,24 @@ export class LLMAnalyticsService {
   }
 
   /**
-   * Get cost breakdown by model/provider
+   * Get cost breakdown by model/provider/type
    */
   async getCostBreakdown(
     startTime: string,
     endTime: string,
-    groupBy: 'model' | 'provider' = 'model'
+    groupBy: 'model' | 'provider' | 'type' = 'model',
+    spanType?: string
   ): Promise<CostBreakdown[]> {
+    // Build type filter condition
+    let typeCondition = "type = 'llm'";
+    if (spanType) {
+      // Allow filtering by specific type including MCP types
+      typeCondition = 'type = {span_type:String}';
+    } else if (groupBy === 'type') {
+      // When grouping by type, include all types with costs
+      typeCondition = "type IN ('llm', 'mcp', 'mcp_tool', 'mcp_resource', 'mcp_prompt')";
+    }
+
     const sql = `
       SELECT
         ${groupBy} as category_value,
@@ -292,17 +303,21 @@ export class LLMAnalyticsService {
         trace_id IN (SELECT trace_id FROM traces WHERE project_id = {project_id:UUID})
         AND start_time >= parseDateTimeBestEffort({start_time:String})
         AND start_time <= parseDateTimeBestEffort({end_time:String})
-        AND type = 'llm'
+        AND ${typeCondition}
         AND ${groupBy} IS NOT NULL
       GROUP BY ${groupBy}
       ORDER BY cost DESC
     `;
 
-    const params = {
+    const params: Record<string, unknown> = {
       project_id: this.projectId,
       start_time: startTime,
       end_time: endTime,
     };
+
+    if (spanType) {
+      params['span_type'] = spanType;
+    }
 
     try {
       const results = await query<{

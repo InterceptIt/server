@@ -44,6 +44,75 @@ export const GenAIAttributes = {
   OPERATION_NAME: 'gen_ai.operation.name',
 } as const;
 
+// ============================================
+// MCP Semantic Convention Keys (Phase 3.5)
+// ============================================
+
+/**
+ * MCP Semantic Convention Keys
+ * Following OpenTelemetry naming patterns
+ */
+export const MCPAttributes = {
+  // Server attributes
+  SERVER_NAME: 'mcp.server.name',
+  SERVER_VERSION: 'mcp.server.version',
+  SERVER_TRANSPORT: 'mcp.server.transport',
+  SERVER_CAPABILITIES: 'mcp.server.capabilities',
+  
+  // Operation attributes
+  OPERATION_TYPE: 'mcp.operation.type',
+  REQUEST_ID: 'mcp.request.id',
+  
+  // Tool attributes
+  TOOL_NAME: 'mcp.tool.name',
+  TOOL_ARGUMENTS: 'mcp.tool.arguments',
+  TOOL_RESULT: 'mcp.tool.result',
+  TOOL_RESULT_TYPE: 'mcp.tool.result_type',
+  
+  // Resource attributes
+  RESOURCE_URI: 'mcp.resource.uri',
+  RESOURCE_NAME: 'mcp.resource.name',
+  RESOURCE_MIME_TYPE: 'mcp.resource.mime_type',
+  RESOURCE_SIZE_BYTES: 'mcp.resource.size_bytes',
+  RESOURCE_CACHE_HIT: 'mcp.resource.cache_hit',
+  
+  // Prompt attributes
+  PROMPT_NAME: 'mcp.prompt.name',
+  PROMPT_ARGUMENTS: 'mcp.prompt.arguments',
+  PROMPT_DESCRIPTION: 'mcp.prompt.description',
+  
+  // Error attributes
+  ERROR_CODE: 'mcp.error.code',
+  ERROR_MESSAGE: 'mcp.error.message',
+  ERROR_DATA: 'mcp.error.data',
+} as const;
+
+/**
+ * MCP Operation Types
+ */
+export const MCPOperationType = {
+  INITIALIZE: 'initialize',
+  SHUTDOWN: 'shutdown',
+  LIST_TOOLS: 'tools/list',
+  CALL_TOOL: 'tools/call',
+  LIST_RESOURCES: 'resources/list',
+  READ_RESOURCE: 'resources/read',
+  SUBSCRIBE_RESOURCE: 'resources/subscribe',
+  LIST_PROMPTS: 'prompts/list',
+  GET_PROMPT: 'prompts/get',
+  CREATE_MESSAGE: 'sampling/createMessage',
+  SET_LEVEL: 'logging/setLevel',
+} as const;
+
+/**
+ * MCP Transport Types
+ */
+export const MCPTransportType = {
+  STDIO: 'stdio',
+  SSE: 'sse',
+  WEBSOCKET: 'websocket',
+} as const;
+
 /**
  * Legacy/alternative LLM attribute keys (for compatibility)
  */
@@ -377,6 +446,124 @@ export function detectSpanType(attrs: AttributeMap, spanName: string): string {
   }
   
   return 'custom';
+}
+
+
+// ============================================
+// MCP Span Type Detection (Phase 3.5)
+// ============================================
+
+/**
+ * Detect MCP span type from OTEL attributes
+ */
+export function detectMCPSpanType(attrs: AttributeMap, spanName: string): string | null {
+  // Check for MCP operation type attribute
+  const operation = attrs[MCPAttributes.OPERATION_TYPE];
+  if (typeof operation === 'string') {
+    if (operation.startsWith('tools/')) return 'mcp_tool';
+    if (operation.startsWith('resources/')) return 'mcp_resource';
+    if (operation.startsWith('prompts/')) return 'mcp_prompt';
+    return 'mcp';
+  }
+  
+  // Check for MCP-specific attributes
+  if (attrs[MCPAttributes.TOOL_NAME]) return 'mcp_tool';
+  if (attrs[MCPAttributes.RESOURCE_URI]) return 'mcp_resource';
+  if (attrs[MCPAttributes.PROMPT_NAME]) return 'mcp_prompt';
+  if (attrs[MCPAttributes.SERVER_NAME]) return 'mcp';
+  
+  // Check span name patterns
+  const lowerName = spanName.toLowerCase();
+  if (lowerName.includes('mcp') || lowerName.includes('model_context_protocol')) {
+    if (lowerName.includes('tool')) return 'mcp_tool';
+    if (lowerName.includes('resource')) return 'mcp_resource';
+    if (lowerName.includes('prompt')) return 'mcp_prompt';
+    return 'mcp';
+  }
+  
+  return null;
+}
+
+/**
+ * MCP extracted attributes interface
+ */
+export interface MCPExtractedAttributes {
+  serverName: string | null;
+  serverVersion: string | null;
+  transport: string | null;
+  operationType: string | null;
+  requestId: string | null;
+  toolName: string | null;
+  toolArguments: unknown | null;
+  toolResult: unknown | null;
+  resourceUri: string | null;
+  resourceMimeType: string | null;
+  resourceSizeBytes: number | null;
+  resourceCacheHit: boolean | null;
+  promptName: string | null;
+  promptArguments: Record<string, string> | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+}
+
+/**
+ * Extract MCP-specific attributes from OTEL attributes
+ */
+export function extractMCPAttributes(attrs: AttributeMap): MCPExtractedAttributes {
+  return {
+    serverName: getMCPStringAttribute(attrs, MCPAttributes.SERVER_NAME),
+    serverVersion: getMCPStringAttribute(attrs, MCPAttributes.SERVER_VERSION),
+    transport: getMCPStringAttribute(attrs, MCPAttributes.SERVER_TRANSPORT),
+    operationType: getMCPStringAttribute(attrs, MCPAttributes.OPERATION_TYPE),
+    requestId: getMCPStringAttribute(attrs, MCPAttributes.REQUEST_ID),
+    toolName: getMCPStringAttribute(attrs, MCPAttributes.TOOL_NAME),
+    toolArguments: getMCPJSONAttribute(attrs, MCPAttributes.TOOL_ARGUMENTS),
+    toolResult: getMCPJSONAttribute(attrs, MCPAttributes.TOOL_RESULT),
+    resourceUri: getMCPStringAttribute(attrs, MCPAttributes.RESOURCE_URI),
+    resourceMimeType: getMCPStringAttribute(attrs, MCPAttributes.RESOURCE_MIME_TYPE),
+    resourceSizeBytes: getMCPNumericAttribute(attrs, MCPAttributes.RESOURCE_SIZE_BYTES),
+    resourceCacheHit: getMCPBooleanAttribute(attrs, MCPAttributes.RESOURCE_CACHE_HIT),
+    promptName: getMCPStringAttribute(attrs, MCPAttributes.PROMPT_NAME),
+    promptArguments: getMCPJSONAttribute(attrs, MCPAttributes.PROMPT_ARGUMENTS) as Record<string, string> | null,
+    errorCode: getMCPStringAttribute(attrs, MCPAttributes.ERROR_CODE),
+    errorMessage: getMCPStringAttribute(attrs, MCPAttributes.ERROR_MESSAGE),
+  };
+}
+
+// MCP Helper functions
+function getMCPStringAttribute(attrs: AttributeMap, key: string): string | null {
+  const value = attrs[key];
+  return typeof value === 'string' ? value : null;
+}
+
+function getMCPNumericAttribute(attrs: AttributeMap, key: string): number | null {
+  const value = attrs[key];
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') {
+    const num = parseFloat(value);
+    return isNaN(num) ? null : num;
+  }
+  return null;
+}
+
+function getMCPBooleanAttribute(attrs: AttributeMap, key: string): boolean | null {
+  const value = attrs[key];
+  if (typeof value === 'boolean') return value;
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return null;
+}
+
+function getMCPJSONAttribute(attrs: AttributeMap, key: string): unknown | null {
+  const value = attrs[key];
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  return value ?? null;
 }
 
 

@@ -8,7 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { ParsedOTLPSpan } from '../../domain/otel.js';
 import type { CreateTraceInput } from '../../domain/trace.js';
 import type { CreateSpanInput } from '../../domain/span.js';
-import { extractAIAttributes, detectSpanType } from './conventions.js';
+import { extractAIAttributes, detectSpanType, detectMCPSpanType, extractMCPAttributes } from './conventions.js';
 import { hexToUUID, spanIdToUUID, nanosToISO } from './parser.service.js';
 import { calculateCost } from '../llm/pricing.service.js';
 import { logger } from '../../lib/logger.js';
@@ -39,8 +39,14 @@ export function mapSpanToIntercept(
   // Extract AI-specific attributes
   const aiAttrs = extractAIAttributes(parsedSpan.attributes);
   
-  // Detect span type from attributes and name
-  const spanType = detectSpanType(parsedSpan.attributes, parsedSpan.name);
+  // Check for MCP span type first (Phase 3.5)
+  const mcpSpanType = detectMCPSpanType(parsedSpan.attributes, parsedSpan.name);
+  
+  // Detect span type from attributes and name (use MCP type if detected)
+  const spanType = mcpSpanType ?? detectSpanType(parsedSpan.attributes, parsedSpan.name);
+  
+  // Extract MCP attributes if this is an MCP span
+  const mcpAttrs = mcpSpanType ? extractMCPAttributes(parsedSpan.attributes) : null;
   
   // Calculate cost if we have token info
   let cost = 0;
@@ -79,7 +85,8 @@ export function mapSpanToIntercept(
     }
   }
 
-  return {
+  // Build base span input
+  const spanInput: CreateSpanInput & { span_id: string; trace_id: string } = {
     span_id: spanId,
     trace_id: traceId,
     parent_span_id: parentSpanId,
@@ -99,6 +106,23 @@ export function mapSpanToIntercept(
     
     metadata,
   };
+
+  // Add MCP-specific fields if this is an MCP span (Phase 3.5)
+  if (mcpAttrs) {
+    if (mcpAttrs.serverName) spanInput.mcp_server_name = mcpAttrs.serverName;
+    if (mcpAttrs.serverVersion) spanInput.mcp_server_version = mcpAttrs.serverVersion;
+    if (mcpAttrs.transport) spanInput.mcp_transport = mcpAttrs.transport as 'stdio' | 'sse' | 'websocket';
+    if (mcpAttrs.operationType) spanInput.mcp_operation = mcpAttrs.operationType as CreateSpanInput['mcp_operation'];
+    if (mcpAttrs.requestId) spanInput.mcp_request_id = mcpAttrs.requestId;
+    if (mcpAttrs.toolName) spanInput.mcp_tool_name = mcpAttrs.toolName;
+    if (mcpAttrs.toolArguments) spanInput.mcp_tool_arguments = mcpAttrs.toolArguments as Record<string, unknown>;
+    if (mcpAttrs.resourceUri) spanInput.mcp_resource_uri = mcpAttrs.resourceUri;
+    if (mcpAttrs.resourceMimeType) spanInput.mcp_resource_mime_type = mcpAttrs.resourceMimeType;
+    if (mcpAttrs.promptName) spanInput.mcp_prompt_name = mcpAttrs.promptName;
+    if (mcpAttrs.promptArguments) spanInput.mcp_prompt_arguments = mcpAttrs.promptArguments;
+  }
+
+  return spanInput;
 }
 
 /**
@@ -112,8 +136,17 @@ export function mapSpanCompletion(parsedSpan: ParsedOTLPSpan): {
   total_tokens?: number;
   cost?: number;
   output?: unknown;
+  // MCP completion fields (Phase 3.5)
+  mcp_tool_result?: unknown;
+  mcp_resource_size_bytes?: number;
+  mcp_resource_cache_hit?: boolean;
+  mcp_error_code?: string;
 } {
   const aiAttrs = extractAIAttributes(parsedSpan.attributes);
+  
+  // Check if this is an MCP span and extract MCP attributes
+  const mcpSpanType = detectMCPSpanType(parsedSpan.attributes, parsedSpan.name);
+  const mcpAttrs = mcpSpanType ? extractMCPAttributes(parsedSpan.attributes) : null;
   
   // Calculate cost
   let cost: number | undefined;
@@ -138,6 +171,10 @@ export function mapSpanCompletion(parsedSpan: ParsedOTLPSpan): {
     total_tokens?: number;
     cost?: number;
     output?: unknown;
+    mcp_tool_result?: unknown;
+    mcp_resource_size_bytes?: number;
+    mcp_resource_cache_hit?: boolean;
+    mcp_error_code?: string;
   } = {
     status: mappedStatus,
     end_time: nanosToISO(parsedSpan.endTimeNanos),
@@ -159,6 +196,22 @@ export function mapSpanCompletion(parsedSpan: ParsedOTLPSpan): {
   const output = parsedSpan.attributes['gen_ai.completion'] ?? parsedSpan.attributes['llm.response'];
   if (output !== undefined) {
     result.output = output;
+  }
+  
+  // Add MCP completion fields (Phase 3.5)
+  if (mcpAttrs) {
+    if (mcpAttrs.toolResult !== null) {
+      result.mcp_tool_result = mcpAttrs.toolResult;
+    }
+    if (mcpAttrs.resourceSizeBytes !== null) {
+      result.mcp_resource_size_bytes = mcpAttrs.resourceSizeBytes;
+    }
+    if (mcpAttrs.resourceCacheHit !== null) {
+      result.mcp_resource_cache_hit = mcpAttrs.resourceCacheHit;
+    }
+    if (mcpAttrs.errorCode !== null) {
+      result.mcp_error_code = mcpAttrs.errorCode;
+    }
   }
   
   return result;

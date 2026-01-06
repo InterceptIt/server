@@ -401,7 +401,12 @@ analyticsRouter.get('/costs', async (req: Request, res: Response, next: NextFunc
  *         name: group_by
  *         schema:
  *           type: string
- *           enum: [model, provider]
+ *           enum: [model, provider, type]
+ *       - in: query
+ *         name: type
+ *         schema:
+ *           type: string
+ *         description: Filter by span type (llm, mcp, mcp_tool, mcp_resource, mcp_prompt)
  *     responses:
  *       200:
  *         description: Cost breakdown
@@ -416,9 +421,10 @@ analyticsRouter.get('/costs/breakdown', async (req: Request, res: Response, next
     
     const startTime = (req.query['start_time'] as string) || thirtyDaysAgo.toISOString();
     const endTime = (req.query['end_time'] as string) || now.toISOString();
-    const groupBy = (req.query['group_by'] as 'model' | 'provider') || 'model';
+    const groupBy = (req.query['group_by'] as 'model' | 'provider' | 'type') || 'model';
+    const spanType = req.query['type'] as string | undefined;
 
-    const breakdown = await llmAnalytics.getCostBreakdown(startTime, endTime, groupBy);
+    const breakdown = await llmAnalytics.getCostBreakdown(startTime, endTime, groupBy, spanType);
 
     res.json({
       success: true,

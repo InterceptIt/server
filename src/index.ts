@@ -18,6 +18,7 @@ import { playgroundRouter } from './routes/playground.js';
 import { costRouter } from './routes/cost.js';
 import { performanceRouter } from './routes/performance.js';
 import { cacheRouter } from './routes/cache.js';
+import mcpRouter from './routes/mcp.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { authMiddleware } from './middleware/auth.js';
 import { startBufferService, stopBufferService, rabbitmqService, websocketService } from './services/index.js';
@@ -93,6 +94,7 @@ function createApp() {
   app.use('/api/v1', costRouter);  // Cost tags on traces (Phase 3)
   app.use('/api/v1/rag', ragRouter);
   app.use('/api/v1', otelRouter);  // OpenTelemetry receiver
+  app.use('/api/v1', mcpRouter);  // MCP analytics (Phase 3.5)
 
   // Error handling
   app.use(notFoundHandler);

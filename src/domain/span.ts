@@ -4,6 +4,7 @@ import { z } from 'zod';
  * Span type enum
  */
 export const SpanType = {
+  // Existing types
   LLM: 'llm',
   TOOL: 'tool',
   RETRIEVAL: 'retrieval',
@@ -12,6 +13,12 @@ export const SpanType = {
   CHAIN: 'chain',
   RERANKING: 'reranking',
   CUSTOM: 'custom',
+  
+  // MCP types (Phase 3.5)
+  MCP: 'mcp',                    // Generic MCP operation (initialize, shutdown)
+  MCP_TOOL: 'mcp_tool',          // MCP tool invocation
+  MCP_RESOURCE: 'mcp_resource',  // MCP resource access
+  MCP_PROMPT: 'mcp_prompt',      // MCP prompt retrieval
 } as const;
 
 export type SpanType = (typeof SpanType)[keyof typeof SpanType];
@@ -27,6 +34,36 @@ export const SpanStatus = {
 } as const;
 
 export type SpanStatus = (typeof SpanStatus)[keyof typeof SpanStatus];
+
+/**
+ * MCP Transport types
+ */
+export const MCPTransport = {
+  STDIO: 'stdio',
+  SSE: 'sse',
+  WEBSOCKET: 'websocket',
+} as const;
+
+export type MCPTransport = (typeof MCPTransport)[keyof typeof MCPTransport];
+
+/**
+ * MCP Operation types
+ */
+export const MCPOperation = {
+  INITIALIZE: 'initialize',
+  SHUTDOWN: 'shutdown',
+  TOOLS_LIST: 'tools/list',
+  TOOLS_CALL: 'tools/call',
+  RESOURCES_LIST: 'resources/list',
+  RESOURCES_READ: 'resources/read',
+  RESOURCES_SUBSCRIBE: 'resources/subscribe',
+  PROMPTS_LIST: 'prompts/list',
+  PROMPTS_GET: 'prompts/get',
+  SAMPLING_CREATE_MESSAGE: 'sampling/createMessage',
+  LOGGING_SET_LEVEL: 'logging/setLevel',
+} as const;
+
+export type MCPOperation = (typeof MCPOperation)[keyof typeof MCPOperation];
 
 /**
  * Retrieved document schema
@@ -66,7 +103,10 @@ export const CreateSpanSchema = z.object({
   span_id: z.string().uuid().optional(),
   parent_span_id: z.string().uuid().optional(),
   name: z.string().min(1).max(255),
-  type: z.enum(['llm', 'tool', 'retrieval', 'embedding', 'agent', 'chain', 'reranking', 'custom']).optional().default('custom'),
+  type: z.enum([
+    'llm', 'tool', 'retrieval', 'embedding', 'agent', 'chain', 'reranking', 'custom',
+    'mcp', 'mcp_tool', 'mcp_resource', 'mcp_prompt'
+  ]).optional().default('custom'),
   start_time: z.string().datetime().optional(),
   input: z.unknown().optional(),
   metadata: z.record(z.unknown()).optional().default({}),
@@ -85,6 +125,25 @@ export const CreateSpanSchema = z.object({
   
   // Reranking-specific fields (for type='reranking')
   reranking_model: z.string().max(64).optional(),
+  
+  // MCP-specific fields (Phase 3.5)
+  mcp_server_name: z.string().max(255).optional(),
+  mcp_server_version: z.string().max(64).optional(),
+  mcp_transport: z.enum(['stdio', 'sse', 'websocket']).optional(),
+  mcp_operation: z.enum([
+    'initialize', 'shutdown',
+    'tools/list', 'tools/call',
+    'resources/list', 'resources/read', 'resources/subscribe',
+    'prompts/list', 'prompts/get',
+    'sampling/createMessage', 'logging/setLevel'
+  ]).optional(),
+  mcp_request_id: z.string().max(128).optional(),
+  mcp_tool_name: z.string().max(255).optional(),
+  mcp_tool_arguments: z.record(z.unknown()).optional(),
+  mcp_resource_uri: z.string().max(2048).optional(),
+  mcp_resource_mime_type: z.string().max(128).optional(),
+  mcp_prompt_name: z.string().max(255).optional(),
+  mcp_prompt_arguments: z.record(z.string()).optional(),
 });
 
 export type CreateSpanInput = z.infer<typeof CreateSpanSchema>;
@@ -140,6 +199,12 @@ export const UpdateSpanSchema = z.object({
   }).optional(),
   
   metadata: z.record(z.unknown()).optional(),
+  
+  // MCP-specific update fields (Phase 3.5)
+  mcp_tool_result: z.unknown().optional(),
+  mcp_resource_size_bytes: z.number().int().min(0).optional(),
+  mcp_resource_cache_hit: z.boolean().optional(),
+  mcp_error_code: z.string().max(64).optional(),
 });
 
 export type UpdateSpanInput = z.infer<typeof UpdateSpanSchema>;
@@ -196,6 +261,23 @@ export interface Span {
   error_type: string | null;
   error_message: string | null;
   error_stack: string | null;
+  
+  // MCP-specific fields (Phase 3.5)
+  mcp_server_name: string | null;
+  mcp_server_version: string | null;
+  mcp_transport: MCPTransport | null;
+  mcp_operation: string | null;
+  mcp_request_id: string | null;
+  mcp_tool_name: string | null;
+  mcp_tool_arguments: string | null;  // JSON string
+  mcp_tool_result: string | null;     // JSON string
+  mcp_resource_uri: string | null;
+  mcp_resource_mime_type: string | null;
+  mcp_resource_size_bytes: number | null;
+  mcp_resource_cache_hit: boolean | null;
+  mcp_prompt_name: string | null;
+  mcp_prompt_arguments: string | null;  // JSON string
+  mcp_error_code: string | null;
   
   metadata: Record<string, unknown>;
   created_at: Date;

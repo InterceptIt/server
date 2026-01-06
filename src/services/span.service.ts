@@ -121,6 +121,23 @@ export class SpanService {
       error_message: null,
       error_stack: null,
       
+      // MCP fields (Phase 3.5)
+      mcp_server_name: input.mcp_server_name ?? null,
+      mcp_server_version: input.mcp_server_version ?? null,
+      mcp_transport: input.mcp_transport ?? null,
+      mcp_operation: input.mcp_operation ?? null,
+      mcp_request_id: input.mcp_request_id ?? null,
+      mcp_tool_name: input.mcp_tool_name ?? null,
+      mcp_tool_arguments: input.mcp_tool_arguments ? JSON.stringify(input.mcp_tool_arguments) : null,
+      mcp_tool_result: null,
+      mcp_resource_uri: input.mcp_resource_uri ?? null,
+      mcp_resource_mime_type: input.mcp_resource_mime_type ?? null,
+      mcp_resource_size_bytes: null,
+      mcp_resource_cache_hit: null,
+      mcp_prompt_name: input.mcp_prompt_name ?? null,
+      mcp_prompt_arguments: input.mcp_prompt_arguments ? JSON.stringify(input.mcp_prompt_arguments) : null,
+      mcp_error_code: null,
+      
       metadata: JSON.stringify(input.metadata ?? {}),
       created_at: toClickHouseDateTime(now),
     };
@@ -295,6 +312,29 @@ export class SpanService {
     if (input.metadata) {
       setClauses.push('metadata = {metadata:String}');
       params['metadata'] = JSON.stringify(input.metadata);
+    }
+
+    // MCP-specific update fields (Phase 3.5)
+    if (input.mcp_tool_result !== undefined) {
+      setClauses.push('mcp_tool_result = {mcp_tool_result:String}');
+      params['mcp_tool_result'] = typeof input.mcp_tool_result === 'string' 
+        ? input.mcp_tool_result 
+        : JSON.stringify(input.mcp_tool_result);
+    }
+
+    if (input.mcp_resource_size_bytes !== undefined) {
+      setClauses.push('mcp_resource_size_bytes = {mcp_resource_size_bytes:UInt64}');
+      params['mcp_resource_size_bytes'] = input.mcp_resource_size_bytes;
+    }
+
+    if (input.mcp_resource_cache_hit !== undefined) {
+      setClauses.push('mcp_resource_cache_hit = {mcp_resource_cache_hit:Bool}');
+      params['mcp_resource_cache_hit'] = input.mcp_resource_cache_hit;
+    }
+
+    if (input.mcp_error_code !== undefined) {
+      setClauses.push('mcp_error_code = {mcp_error_code:String}');
+      params['mcp_error_code'] = input.mcp_error_code;
     }
 
     if (setClauses.length === 0) return { tokens: 0, cost: 0 };
@@ -773,6 +813,27 @@ export class SpanService {
       error_type: row['error_type'] ? String(row['error_type']) : null,
       error_message: row['error_message'] ? String(row['error_message']) : null,
       error_stack: row['error_stack'] ? String(row['error_stack']) : null,
+      
+      // MCP fields (Phase 3.5)
+      mcp_server_name: row['mcp_server_name'] ? String(row['mcp_server_name']) : null,
+      mcp_server_version: row['mcp_server_version'] ? String(row['mcp_server_version']) : null,
+      mcp_transport: row['mcp_transport'] ? String(row['mcp_transport']) as Span['mcp_transport'] : null,
+      mcp_operation: row['mcp_operation'] ? String(row['mcp_operation']) : null,
+      mcp_request_id: row['mcp_request_id'] ? String(row['mcp_request_id']) : null,
+      mcp_tool_name: row['mcp_tool_name'] ? String(row['mcp_tool_name']) : null,
+      mcp_tool_arguments: row['mcp_tool_arguments'] ? String(row['mcp_tool_arguments']) : null,
+      mcp_tool_result: row['mcp_tool_result'] ? String(row['mcp_tool_result']) : null,
+      mcp_resource_uri: row['mcp_resource_uri'] ? String(row['mcp_resource_uri']) : null,
+      mcp_resource_mime_type: row['mcp_resource_mime_type'] ? String(row['mcp_resource_mime_type']) : null,
+      mcp_resource_size_bytes: row['mcp_resource_size_bytes'] !== null && row['mcp_resource_size_bytes'] !== undefined 
+        ? Number(row['mcp_resource_size_bytes']) 
+        : null,
+      mcp_resource_cache_hit: row['mcp_resource_cache_hit'] !== null && row['mcp_resource_cache_hit'] !== undefined 
+        ? Boolean(row['mcp_resource_cache_hit']) 
+        : null,
+      mcp_prompt_name: row['mcp_prompt_name'] ? String(row['mcp_prompt_name']) : null,
+      mcp_prompt_arguments: row['mcp_prompt_arguments'] ? String(row['mcp_prompt_arguments']) : null,
+      mcp_error_code: row['mcp_error_code'] ? String(row['mcp_error_code']) : null,
       
       metadata: typeof row['metadata'] === 'string' ? JSON.parse(row['metadata']) : {},
       created_at: new Date(String(row['created_at'])),

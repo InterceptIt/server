@@ -24,6 +24,7 @@ const configSchema = z.object({
 
   // RabbitMQ
   rabbitmq: z.object({
+    enabled: z.boolean().default(false),
     url: z.string().default('amqp://intercept:intercept@localhost:5672/intercept'),
     exchange: z.string().default('intercept.events'),
     confirmPublish: z.boolean().default(true),
@@ -66,6 +67,7 @@ export function loadConfig(): Config {
       password: process.env['CLICKHOUSE_PASSWORD'],
     },
     rabbitmq: {
+      enabled: process.env['RABBITMQ_ENABLED'] === 'true',
       url: process.env['RABBITMQ_URL'],
       exchange: process.env['RABBITMQ_EXCHANGE'],
       confirmPublish: process.env['RABBITMQ_CONFIRM_PUBLISH'] === 'true',

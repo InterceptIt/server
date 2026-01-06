@@ -1,4 +1,5 @@
-import amqp, { type Connection, type ConfirmChannel } from 'amqplib';
+import amqp from 'amqplib';
+import type { ConfirmChannel } from 'amqplib';
 import { config } from '../config/index.js';
 import { logger } from '../lib/logger.js';
 
@@ -29,16 +30,25 @@ export interface EventMessage<T = unknown> {
  * RabbitMQ service for publishing real-time events
  */
 class RabbitMQService {
-  private connection: Connection | null = null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private connection: any = null;
   private channel: ConfirmChannel | null = null;
   private isConnecting = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingMessages: Array<{ routingKey: string; message: Buffer }> = [];
+  private disabled = false;
 
   /**
    * Connect to RabbitMQ and set up exchange
    */
   async connect(): Promise<void> {
+    // Check if RabbitMQ is disabled
+    if (!config.rabbitmq.enabled) {
+      this.disabled = true;
+      logger.info('RabbitMQ is disabled, skipping connection');
+      return;
+    }
+
     if (this.connection || this.isConnecting) {
       return;
     }
@@ -49,7 +59,7 @@ class RabbitMQService {
       logger.info('Connecting to RabbitMQ...');
       this.connection = await amqp.connect(config.rabbitmq.url);
 
-      this.connection.on('error', (err) => {
+      this.connection.on('error', (err: Error) => {
         logger.error({ err }, 'RabbitMQ connection error');
         this.handleDisconnect();
       });
@@ -192,6 +202,11 @@ class RabbitMQService {
     projectId: string,
     data: T
   ): Promise<boolean> {
+    // If disabled, silently succeed (no-op)
+    if (this.disabled) {
+      return true;
+    }
+
     const message: EventMessage<T> = {
       id: crypto.randomUUID(),
       type: eventType,
@@ -293,6 +308,10 @@ class RabbitMQService {
    * Gracefully close connection
    */
   async close(): Promise<void> {
+    if (this.disabled) {
+      return;
+    }
+
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

@@ -1,6 +1,8 @@
 export { TraceService } from './trace.service.js';
 export { SpanService } from './span.service.js';
 export { SessionService } from './session.service.js';
+export { websocketService } from './websocket.service.js';
+export type { EventMessage } from './websocket.service.js';
 
 // Prompt Services (Phase 2)
 export { PromptService } from './prompt/prompt.service.js';

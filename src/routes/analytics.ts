@@ -336,12 +336,50 @@ analyticsRouter.get('/costs', async (req: Request, res: Response, next: NextFunc
     const now = new Date();
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     
-    const startDate = (req.query['start_time'] as string) || thirtyDaysAgo.toISOString().split('T')[0];
-    const endDate = (req.query['end_time'] as string) || now.toISOString().split('T')[0];
+    // Parse ISO datetime strings to YYYY-MM-DD format for ClickHouse Date type
+    const startTimeParam = req.query['start_time'] as string | undefined;
+    const endTimeParam = req.query['end_time'] as string | undefined;
+    
+    const startDate = startTimeParam 
+      ? new Date(startTimeParam).toISOString().split('T')[0] 
+      : thirtyDaysAgo.toISOString().split('T')[0];
+    const endDate = endTimeParam 
+      ? new Date(endTimeParam).toISOString().split('T')[0] 
+      : now.toISOString().split('T')[0];
     const model = req.query['model'] as string | undefined;
     const provider = req.query['provider'] as string | undefined;
 
-    const dailyCosts = await llmAnalytics.getDailyCosts(startDate, endDate, model, provider);
+    const rawDailyCosts = await llmAnalytics.getDailyCosts(startDate, endDate, model, provider);
+
+    // Transform data: aggregate by date with breakdown_by_model
+    const dailyMap = new Map<string, {
+      date: string;
+      total_cost: number;
+      total_tokens: number;
+      trace_count: number;
+      breakdown_by_model: Record<string, number>;
+    }>();
+
+    for (const row of rawDailyCosts) {
+      const existing = dailyMap.get(row.date);
+      if (existing) {
+        existing.total_cost += row.total_cost;
+        existing.total_tokens += row.total_tokens;
+        existing.trace_count += row.span_count;
+        existing.breakdown_by_model[row.model] = (existing.breakdown_by_model[row.model] || 0) + row.total_cost;
+      } else {
+        dailyMap.set(row.date, {
+          date: row.date,
+          total_cost: row.total_cost,
+          total_tokens: row.total_tokens,
+          trace_count: row.span_count,
+          breakdown_by_model: { [row.model]: row.total_cost },
+        });
+      }
+    }
+
+    // Sort by date ascending
+    const dailyCosts = Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date));
 
     res.json({
       success: true,

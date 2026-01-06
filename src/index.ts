@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
 import swaggerUi from 'swagger-ui-express';
+import { createServer } from 'http';
 import { config } from './config/index.js';
 import { swaggerSpec } from './config/swagger.js';
 import { httpLogger, logger } from './lib/logger.js';
@@ -19,7 +20,7 @@ import { performanceRouter } from './routes/performance.js';
 import { cacheRouter } from './routes/cache.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { authMiddleware } from './middleware/auth.js';
-import { startBufferService, stopBufferService, rabbitmqService } from './services/index.js';
+import { startBufferService, stopBufferService, rabbitmqService, websocketService } from './services/index.js';
 import { closeClickHouse } from './db/clickhouse.js';
 
 /**
@@ -113,11 +114,17 @@ async function start() {
   logger.info('🐰 RabbitMQ connected');
 
   const app = createApp();
+  const server = createServer(app);
 
-  const server = app.listen(config.port, config.host, () => {
+  // Initialize WebSocket server
+  websocketService.initialize(server);
+  logger.info('🔌 WebSocket server initialized');
+
+  server.listen(config.port, config.host, () => {
     logger.info(`🚀 Intercept server running at http://${config.host}:${config.port}`);
     logger.info(`📚 API Documentation: http://${config.host}:${config.port}/api/docs`);
     logger.info(`🔭 OTEL Receiver: http://${config.host}:${config.port}/api/v1/otel/traces`);
+    logger.info(`🔌 WebSocket: ws://${config.host}:${config.port}/ws`);
     logger.info(`📊 Environment: ${config.nodeEnv}`);
   });
 
@@ -134,6 +141,10 @@ async function start() {
         logger.info('Flushing buffer...');
         await stopBufferService();
         logger.info('Buffer service stopped');
+
+        // Close WebSocket connections
+        websocketService.close();
+        logger.info('WebSocket server closed');
 
         // Close RabbitMQ connection
         await rabbitmqService.close();

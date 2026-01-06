@@ -574,16 +574,17 @@ export class SpanService {
       total_cost: number;
     }>(sql, { trace_id: traceId });
 
-    return results[0] ?? {
-      total_spans: 0,
-      max_depth: 0,
-      llm_spans: 0,
-      tool_spans: 0,
-      retrieval_spans: 0,
-      error_spans: 0,
-      total_duration_ms: 0,
-      total_tokens: 0,
-      total_cost: 0,
+    const r = results[0];
+    return {
+      total_spans: Number(r?.total_spans ?? 0),
+      max_depth: Number(r?.max_depth ?? 0),
+      llm_spans: Number(r?.llm_spans ?? 0),
+      tool_spans: Number(r?.tool_spans ?? 0),
+      retrieval_spans: Number(r?.retrieval_spans ?? 0),
+      error_spans: Number(r?.error_spans ?? 0),
+      total_duration_ms: Number(r?.total_duration_ms ?? 0),
+      total_tokens: Number(r?.total_tokens ?? 0),
+      total_cost: Number(r?.total_cost ?? 0),
     };
   }
 

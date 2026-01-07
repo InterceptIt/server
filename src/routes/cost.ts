@@ -605,20 +605,31 @@ costRouter.post('/budgets', async (req, res, next) => {
  * /budgets:
  *   get:
  *     summary: List budgets
- *     description: Get all budgets for a project
+ *     description: Get all budgets for a project with their current status
  *     tags: [Budgets]
  *     responses:
  *       200:
- *         description: List of budgets
+ *         description: List of budgets with status
  */
 costRouter.get('/budgets', async (req, res, next) => {
   try {
     const projectId = getProjectId(req);
     const budgets = await getBudgets(projectId);
     
+    // Fetch status for each budget
+    const budgetsWithStatus = await Promise.all(
+      budgets.map(async (budget) => {
+        const status = await getBudgetStatus(budget.budget_id);
+        return {
+          ...budget,
+          status,
+        };
+      })
+    );
+    
     res.json({
       success: true,
-      data: budgets,
+      data: budgetsWithStatus,
     });
   } catch (error) {
     logger.error({ error }, 'Failed to get budgets');

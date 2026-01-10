@@ -2,6 +2,40 @@
 -- Version: 1.0
 -- Phase 1: Tracing & Observability Core
 
+USE intercept;
+
+-- ============================================
+-- PROJECTS TABLE
+-- ============================================
+CREATE TABLE IF NOT EXISTS projects
+(
+    -- Primary identifiers
+    project_id        UUID,
+    name              String,
+    
+    -- Basic project info
+    display_name      String DEFAULT '',
+    description       String DEFAULT '',
+    
+    -- Ownership & Access
+    owner_id          String DEFAULT '',
+    team_members      Array(String) DEFAULT [],
+    
+    -- Configuration
+    settings          String DEFAULT '{}',  -- JSON string
+    api_keys          Array(String) DEFAULT [],
+    
+    -- Status
+    status            Enum8('active' = 1, 'inactive' = 2, 'archived' = 3) DEFAULT 'active',
+    
+    -- Timestamps
+    created_at        DateTime64(3, 'UTC') DEFAULT now64(3),
+    updated_at        DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(updated_at)
+ORDER BY (project_id)
+SETTINGS index_granularity = 8192;
+
 -- ============================================
 -- TRACES TABLE
 -- ============================================
@@ -141,40 +175,6 @@ ENGINE = MergeTree()
 PARTITION BY toYYYYMM(timestamp)
 ORDER BY (trace_id, span_id, timestamp, event_id)
 TTL toDateTime(timestamp) + INTERVAL 30 DAY
-SETTINGS index_granularity = 8192;
-
--- ============================================
--- SESSIONS TABLE
--- ============================================
-CREATE TABLE IF NOT EXISTS sessions
-(
-    -- Primary identifiers
-    session_id        UUID,
-    project_id        UUID,
-    user_id           Nullable(String),
-    
-    -- Session metadata
-    name              Nullable(String),
-    
-    -- Timing
-    started_at        DateTime64(3, 'UTC'),
-    last_activity_at  DateTime64(3, 'UTC'),
-    
-    -- Aggregated metrics
-    trace_count       UInt32 DEFAULT 0,
-    total_tokens      UInt32 DEFAULT 0,
-    total_cost        Decimal64(8) DEFAULT 0,
-    context_tokens    UInt32 DEFAULT 0,
-    
-    -- Metadata
-    metadata          String DEFAULT '{}',
-    
-    -- Timestamps
-    created_at        DateTime64(3, 'UTC') DEFAULT now64(3)
-)
-ENGINE = ReplacingMergeTree(last_activity_at)
-PARTITION BY toYYYYMM(started_at)
-ORDER BY (project_id, session_id)
 SETTINGS index_granularity = 8192;
 
 -- ============================================

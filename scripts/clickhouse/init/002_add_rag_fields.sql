@@ -2,6 +2,8 @@
 -- Version: 1.1
 -- Phase 1: Sprint 5-6, Week 11-12
 
+USE intercept;
+
 -- ============================================
 -- ADD RAG-SPECIFIC COLUMNS TO SPANS TABLE
 -- ============================================

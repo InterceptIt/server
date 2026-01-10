@@ -2,6 +2,8 @@
 -- Version: 3.5
 -- Phase 3.5: MCP (Model Context Protocol) Tracing Support
 
+USE intercept;
+
 -- ============================================
 -- SPANS TABLE EXTENSION - MCP COLUMNS
 -- ============================================
@@ -109,12 +111,12 @@ ORDER BY (project_id, server_id, name, prompt_id);
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_mcp_tool_usage_daily
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(date)
-ORDER BY (project_id, date, mcp_server_name, mcp_tool_name)
+ORDER BY (project_id, date, server_name, tool_name)
 AS SELECT
     toDate(start_time) AS date,
     project_id,
-    mcp_server_name,
-    mcp_tool_name,
+    coalesce(mcp_server_name, '') AS server_name,
+    coalesce(mcp_tool_name, '') AS tool_name,
     count() AS invocation_count,
     countIf(status = 'success') AS success_count,
     countIf(status = 'error') AS error_count,
@@ -123,17 +125,17 @@ AS SELECT
     sum(total_tokens) AS total_tokens
 FROM spans
 WHERE type = 'mcp_tool' AND mcp_server_name IS NOT NULL
-GROUP BY date, project_id, mcp_server_name, mcp_tool_name;
+GROUP BY date, project_id, server_name, tool_name;
 
 -- MCP Server Health Hourly
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_mcp_server_health_hourly
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(hour)
-ORDER BY (project_id, hour, mcp_server_name)
+ORDER BY (project_id, hour, server_name)
 AS SELECT
     toStartOfHour(start_time) AS hour,
     project_id,
-    mcp_server_name,
+    coalesce(mcp_server_name, '') AS server_name,
     count() AS total_operations,
     countIf(status = 'success') AS success_count,
     countIf(status = 'error') AS error_count,
@@ -143,25 +145,25 @@ AS SELECT
 FROM spans
 WHERE type IN ('mcp', 'mcp_tool', 'mcp_resource', 'mcp_prompt') 
   AND mcp_server_name IS NOT NULL
-GROUP BY hour, project_id, mcp_server_name;
+GROUP BY hour, project_id, server_name;
 
 -- MCP Resource Access Daily
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_mcp_resource_access_daily
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(date)
-ORDER BY (project_id, date, mcp_server_name, mcp_resource_uri)
+ORDER BY (project_id, date, server_name, resource_uri)
 AS SELECT
     toDate(start_time) AS date,
     project_id,
-    mcp_server_name,
-    mcp_resource_uri,
+    coalesce(mcp_server_name, '') AS server_name,
+    coalesce(mcp_resource_uri, '') AS resource_uri,
     count() AS access_count,
     countIf(mcp_resource_cache_hit = true) AS cache_hits,
     sum(mcp_resource_size_bytes) AS total_bytes_transferred,
     sum(duration_ms) AS total_duration_ms
 FROM spans
 WHERE type = 'mcp_resource' AND mcp_server_name IS NOT NULL
-GROUP BY date, project_id, mcp_server_name, mcp_resource_uri;
+GROUP BY date, project_id, server_name, resource_uri;
 
 -- MCP Operations by Type Daily
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_mcp_operations_daily
@@ -186,16 +188,16 @@ GROUP BY date, project_id, type;
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_mcp_prompt_usage_daily
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(date)
-ORDER BY (project_id, date, mcp_server_name, mcp_prompt_name)
+ORDER BY (project_id, date, server_name, prompt_name)
 AS SELECT
     toDate(start_time) AS date,
     project_id,
-    mcp_server_name,
-    mcp_prompt_name,
+    coalesce(mcp_server_name, '') AS server_name,
+    coalesce(mcp_prompt_name, '') AS prompt_name,
     count() AS usage_count,
     countIf(status = 'success') AS success_count,
     countIf(status = 'error') AS error_count,
     sum(duration_ms) AS total_duration_ms
 FROM spans
 WHERE type = 'mcp_prompt' AND mcp_server_name IS NOT NULL
-GROUP BY date, project_id, mcp_server_name, mcp_prompt_name;
+GROUP BY date, project_id, server_name, prompt_name;

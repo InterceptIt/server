@@ -2,6 +2,8 @@
 -- Version: 2.0
 -- Phase 2: Prompt Engineering & Management
 
+USE intercept;
+
 -- ============================================
 -- FOLDERS TABLE
 -- ============================================

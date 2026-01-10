@@ -1,6 +1,7 @@
 import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { config } from '../config/index.js';
+import type { IncomingMessage, ServerResponse } from 'http';
 
 /**
  * Configured Pino logger instance
@@ -27,18 +28,18 @@ export const logger = pino({
 /**
  * HTTP request logger middleware for Express
  */
-export const httpLogger = pinoHttp({
+export const httpLogger = (pinoHttp as any)({
   logger,
   autoLogging: {
-    ignore: (req) => {
+    ignore: (req: IncomingMessage) => {
       // Don't log health check requests in production
       return req.url === '/api/v1/health' && config.nodeEnv === 'production';
     },
   },
-  customSuccessMessage: (req, res) => {
+  customSuccessMessage: (req: IncomingMessage, res: ServerResponse) => {
     return `${req.method} ${req.url} ${res.statusCode}`;
   },
-  customErrorMessage: (req, res) => {
+  customErrorMessage: (req: IncomingMessage, res: ServerResponse) => {
     return `${req.method} ${req.url} ${res.statusCode}`;
   },
 });

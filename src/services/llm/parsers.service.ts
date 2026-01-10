@@ -217,7 +217,7 @@ export class AnthropicParser {
       response['type'] === 'message' ||
       (typeof response['id'] === 'string' && response['id'].startsWith('msg_')) ||
       response['stop_reason'] !== undefined ||
-      (Array.isArray(response['content']) && response['model']?.toString().includes('claude'))
+      (Array.isArray(response['content']) && (response['model']?.toString().includes('claude') ?? false))
     );
   }
 

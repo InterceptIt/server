@@ -57,6 +57,12 @@ export interface TraceGraph {
  * Span Service - handles span CRUD operations
  */
 export class SpanService {
+  private projectId: string | null;
+
+  constructor(projectId?: string) {
+    this.projectId = projectId ?? null;
+  }
+
   /**
    * Create a new span with depth validation
    */
@@ -74,6 +80,7 @@ export class SpanService {
     const span: Record<string, unknown> = {
       span_id: spanId,
       trace_id: traceId,
+      project_id: this.projectId,  // Required for analytics queries
       parent_span_id: input.parent_span_id ?? null,
       name: input.name,
       type: input.type ?? 'custom',
@@ -190,6 +197,7 @@ export class SpanService {
     const span: Record<string, unknown> = {
       span_id: data.span_id,
       trace_id: traceId,
+      project_id: this.projectId,  // Required for analytics queries
       parent_span_id: data.parent_span_id ?? null,
       name: data.name,
       type: data.type ?? 'custom',

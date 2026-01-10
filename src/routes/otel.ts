@@ -110,7 +110,7 @@ otelRouter.post('/otel/traces', async (req: Request, res: Response, next: NextFu
     
     // Process each trace
     const traceService = new TraceService(projectId);
-    const spanService = new SpanService();
+    const spanService = new SpanService(projectId);
     
     let rejectedSpans = 0;
     const errors: string[] = [];
@@ -248,7 +248,7 @@ otelRouter.post('/otel/v1/traces', async (req: Request, res: Response, next: Nex
     const mappedTraces = mapAllTraces(spanGroups);
     
     const traceService = new TraceService(projectId);
-    const spanService = new SpanService();
+    const spanService = new SpanService(projectId);
     
     let rejectedSpans = 0;
     

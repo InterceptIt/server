@@ -341,11 +341,11 @@ analyticsRouter.get('/costs', async (req: Request, res: Response, next: NextFunc
     const endTimeParam = req.query['end_time'] as string | undefined;
     
     const startDate = startTimeParam 
-      ? new Date(startTimeParam).toISOString().split('T')[0] 
-      : thirtyDaysAgo.toISOString().split('T')[0];
+      ? new Date(startTimeParam).toISOString().split('T')[0]! 
+      : thirtyDaysAgo.toISOString().split('T')[0]!;
     const endDate = endTimeParam 
-      ? new Date(endTimeParam).toISOString().split('T')[0] 
-      : now.toISOString().split('T')[0];
+      ? new Date(endTimeParam).toISOString().split('T')[0]! 
+      : now.toISOString().split('T')[0]!;
     const model = req.query['model'] as string | undefined;
     const provider = req.query['provider'] as string | undefined;
 
@@ -609,8 +609,8 @@ analyticsRouter.get('/pricing', async (_req: Request, res: Response, next: NextF
     const pricingArray = Object.entries(pricing).map(([model, info]) => ({
       model,
       provider: info.provider,
-      input_cost_per_1k: info.inputCostPer1kTokens,
-      output_cost_per_1k: info.outputCostPer1kTokens,
+      input_cost_per_1k: info.input_cost_per_million / 1000,
+      output_cost_per_1k: info.output_cost_per_million / 1000,
     }));
 
     res.json({

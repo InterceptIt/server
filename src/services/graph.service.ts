@@ -70,8 +70,8 @@ interface SpanRow {
   llm_cost?: number;
   tool_name?: string;
   retrieval_documents_retrieved?: number;
-  start_time: string;
-  end_time?: string;
+  start_time: string | Date;
+  end_time?: string | Date | null;
 }
 
 /**
@@ -80,8 +80,8 @@ interface SpanRow {
 export class GraphService {
   private spanService: SpanService;
 
-  constructor() {
-    this.spanService = new SpanService();
+  constructor(projectId?: string) {
+    this.spanService = new SpanService(projectId);
   }
 
   /**

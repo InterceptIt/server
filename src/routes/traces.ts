@@ -214,7 +214,7 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
 
     const projectId = getProjectId(req);
     const traceService = new TraceService(projectId);
-    const spanService = new SpanService();
+    const spanService = new SpanService(projectId);
     
     const spans = parseResult.data;
     const traceIds = new Set<string>();
@@ -509,7 +509,7 @@ traceRouter.get('/traces/:traceId', async (req: Request, res: Response, next: Ne
     
     const projectId = getProjectId(req);
     const traceService = new TraceService(projectId);
-    const spanService = new SpanService();
+    const spanService = new SpanService(projectId);
 
     const trace = await traceService.getById(traceId!);
     
@@ -691,7 +691,7 @@ traceRouter.post('/traces/:traceId/spans', async (req: Request, res: Response, n
 
     const projectId = getProjectId(req);
     const traceService = new TraceService(projectId);
-    const spanService = new SpanService();
+    const spanService = new SpanService(projectId);
 
     // Check if trace exists
     const trace = await traceService.getById(traceId!);
@@ -804,7 +804,7 @@ traceRouter.patch('/spans/:spanId', async (req: Request, res: Response, next: Ne
 
     const projectId = getProjectId(req);
     const traceService = new TraceService(projectId);
-    const spanService = new SpanService();
+    const spanService = new SpanService(projectId);
 
     // Check if span exists
     const existing = await spanService.getById(spanId!, traceId);
@@ -978,7 +978,7 @@ traceRouter.get('/traces/:traceId/graph', async (req: Request, res: Response, ne
     
     const projectId = getProjectId(req);
     const traceService = new TraceService(projectId);
-    const graphService = new GraphService();
+    const graphService = new GraphService(projectId);
     const cache = getGraphCache();
 
     // Check if trace exists
@@ -1069,7 +1069,7 @@ traceRouter.get('/traces/:traceId/stats', async (req: Request, res: Response, ne
     
     const projectId = getProjectId(req);
     const traceService = new TraceService(projectId);
-    const spanService = new SpanService();
+    const spanService = new SpanService(projectId);
 
     // Check if trace exists
     const trace = await traceService.getById(traceId!);
@@ -1079,11 +1079,20 @@ traceRouter.get('/traces/:traceId/stats', async (req: Request, res: Response, ne
 
     const stats = await spanService.getSpanStats(traceId!);
 
+    // Map field names to match frontend expectations
     res.json({
       success: true,
       data: {
         trace_id: traceId,
-        ...stats,
+        span_count: stats.total_spans,
+        llm_calls: stats.llm_spans,
+        tool_calls: stats.tool_spans,
+        retrieval_calls: stats.retrieval_spans,
+        error_count: stats.error_spans,
+        max_depth: stats.max_depth,
+        total_duration_ms: stats.total_duration_ms,
+        total_tokens: stats.total_tokens,
+        total_cost: stats.total_cost,
       },
     });
   } catch (error) {
@@ -1144,7 +1153,7 @@ traceRouter.get('/traces/:traceId/validate', async (req: Request, res: Response,
     
     const projectId = getProjectId(req);
     const traceService = new TraceService(projectId);
-    const spanService = new SpanService();
+    const spanService = new SpanService(projectId);
 
     // Check if trace exists
     const trace = await traceService.getById(traceId!);
@@ -1221,7 +1230,7 @@ traceRouter.get('/traces/:traceId/spans', async (req: Request, res: Response, ne
     
     const projectId = getProjectId(req);
     const traceService = new TraceService(projectId);
-    const spanService = new SpanService();
+    const spanService = new SpanService(projectId);
 
     // Check if trace exists
     const trace = await traceService.getById(traceId!);
@@ -1297,7 +1306,8 @@ traceRouter.get('/spans/:spanId/children', async (req: Request, res: Response, n
       throw ApiError.badRequest('trace_id query parameter is required');
     }
 
-    const spanService = new SpanService();
+    const projectId = getProjectId(req);
+    const spanService = new SpanService(projectId);
     const children = await spanService.getChildSpans(traceId, spanId!);
 
     res.json({

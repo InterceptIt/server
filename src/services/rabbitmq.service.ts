@@ -73,25 +73,25 @@ class RabbitMQService {
       this.channel = await this.connection.createConfirmChannel();
 
       // Set up exchange
-      await this.channel.assertExchange(config.rabbitmq.exchange, 'topic', {
+      await this.channel!.assertExchange(config.rabbitmq.exchange, 'topic', {
         durable: true,
         autoDelete: false,
       });
 
       // Set up dead letter exchange for failed messages
-      await this.channel.assertExchange('intercept.dlx', 'topic', {
+      await this.channel!.assertExchange('intercept.dlx', 'topic', {
         durable: true,
         autoDelete: false,
       });
 
       // Set up dead letter queue
-      await this.channel.assertQueue('intercept.dlq', {
+      await this.channel!.assertQueue('intercept.dlq', {
         durable: true,
         arguments: {
           'x-message-ttl': 86400000, // 24 hours
         },
       });
-      await this.channel.bindQueue('intercept.dlq', 'intercept.dlx', '#');
+      await this.channel!.bindQueue('intercept.dlq', 'intercept.dlx', '#');
 
       logger.info('Connected to RabbitMQ');
       this.isConnecting = false;

@@ -632,6 +632,10 @@ playgroundRouter.post('/playground/batch', async (req: Request, res: Response, n
 
         const modelResult = result.results[0];
         
+        if (!modelResult) {
+          throw new Error('No result returned from model');
+        }
+        
         results.push({
           name: testCase.name || `Test ${results.length + 1}`,
           variables: testCase.variables,

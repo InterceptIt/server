@@ -150,6 +150,122 @@ export class SpanService {
   }
 
   /**
+   * Create a span with final values (for batch ingestion from SDK)
+   * This avoids the async mutation issue with ClickHouse ALTER TABLE UPDATE
+   */
+  async createComplete(
+    traceId: string,
+    data: {
+      span_id: string;
+      parent_span_id?: string | null;
+      name: string;
+      type?: string;
+      status?: string;
+      start_time?: string;
+      end_time?: string | null;
+      input?: unknown;
+      output?: unknown;
+      metadata?: Record<string, unknown>;
+      model?: string;
+      prompt_tokens?: number;
+      completion_tokens?: number;
+      total_tokens?: number;
+      cost?: number;
+      error?: { type: string; message: string; stacktrace?: string };
+    },
+    level: number = 0
+  ): Promise<Span> {
+    // Validate span depth
+    if (level > MAX_SPAN_DEPTH) {
+      throw ApiError.badRequest(
+        `Span depth exceeds maximum allowed (${MAX_SPAN_DEPTH}). Consider flattening your trace structure.`
+      );
+    }
+
+    const now = new Date();
+    const startTime = data.start_time ? new Date(data.start_time) : now;
+    const endTime = data.end_time ? new Date(data.end_time) : null;
+    const durationMs = endTime ? endTime.getTime() - startTime.getTime() : 0;
+
+    const span: Record<string, unknown> = {
+      span_id: data.span_id,
+      trace_id: traceId,
+      parent_span_id: data.parent_span_id ?? null,
+      name: data.name,
+      type: data.type ?? 'custom',
+      status: data.status ?? 'success',
+      start_time: toClickHouseDateTime(startTime),
+      end_time: endTime ? toClickHouseDateTime(endTime) : toClickHouseDateTime(now),
+      duration_ms: durationMs > 0 ? durationMs : 0,
+      level,
+      input: data.input ? JSON.stringify(data.input) : '',
+      output: data.output ? (typeof data.output === 'string' ? data.output : JSON.stringify(data.output)) : '',
+      input_ref: null,
+      output_ref: null,
+      
+      // LLM fields
+      model: data.model ?? null,
+      provider: null,
+      prompt_tokens: data.prompt_tokens ?? 0,
+      completion_tokens: data.completion_tokens ?? 0,
+      total_tokens: data.total_tokens ?? (data.prompt_tokens ?? 0) + (data.completion_tokens ?? 0),
+      cost: data.cost ?? 0,
+      temperature: null,
+      max_tokens: null,
+      top_p: null,
+      tool_calls: '[]',
+      
+      // Retrieval fields
+      retrieval_query: null,
+      retrieval_results: '[]',
+      vector_db: null,
+      collection: null,
+      top_k: null,
+      cache_hit: null,
+      cache_key: null,
+      
+      // Reranking fields
+      reranking_model: null,
+      reranked_results: '[]',
+      
+      // Embedding fields
+      embedding_model: null,
+      embedding_dimensions: null,
+      
+      // Error fields
+      error_type: data.error?.type ?? null,
+      error_message: data.error?.message ?? null,
+      error_stack: data.error?.stacktrace ?? null,
+      
+      // MCP fields
+      mcp_server_name: null,
+      mcp_server_version: null,
+      mcp_transport: null,
+      mcp_operation: null,
+      mcp_request_id: null,
+      mcp_tool_name: null,
+      mcp_tool_arguments: null,
+      mcp_tool_result: null,
+      mcp_resource_uri: null,
+      mcp_resource_mime_type: null,
+      mcp_resource_size_bytes: null,
+      mcp_resource_cache_hit: null,
+      mcp_prompt_name: null,
+      mcp_prompt_arguments: null,
+      mcp_error_code: null,
+      
+      metadata: JSON.stringify(data.metadata ?? {}),
+      created_at: toClickHouseDateTime(now),
+    };
+
+    await insert('spans', [span]);
+
+    logger.debug({ spanId: data.span_id, traceId, status: data.status, level }, 'Span created (complete)');
+
+    return this.mapToSpan(span);
+  }
+
+  /**
    * Update an existing span (complete it)
    * Automatically calculates cost if tokens are provided but cost is not
    */

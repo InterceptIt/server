@@ -59,8 +59,8 @@ export {
   OpenAIAdapter,
   AnthropicAdapter,
   MODEL_PRICING,
-  calculateCost,
 } from './llm/index.js';
+export { calculateCost } from './llm/pricing.service.js';
 export type {
   LLMProvider,
   Message,

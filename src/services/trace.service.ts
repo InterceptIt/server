@@ -224,6 +224,70 @@ export class TraceService {
   }
 
   /**
+   * Complete a trace with final metrics (used by batch ingestion)
+   * Uses INSERT instead of UPDATE to avoid ClickHouse async mutation issues
+   */
+  async completeTrace(
+    traceId: string,
+    data: {
+      total_tokens: number;
+      total_cost: number;
+      span_count: number;
+      end_time: Date | null;
+      status: string;
+    }
+  ): Promise<void> {
+    // First, get the existing trace to preserve other fields
+    const existing = await this.getById(traceId);
+    if (!existing) {
+      logger.warn({ traceId }, 'Cannot complete trace: not found');
+      return;
+    }
+
+    // Calculate duration if we have end_time
+    let duration_ms = existing.duration_ms;
+    if (data.end_time) {
+      duration_ms = data.end_time.getTime() - existing.start_time.getTime();
+    }
+
+    // Delete existing trace row
+    const deleteSql = `
+      ALTER TABLE traces DELETE 
+      WHERE trace_id = {trace_id:UUID} AND project_id = {project_id:UUID}
+    `;
+    await query(deleteSql, { trace_id: traceId, project_id: this.projectId });
+    
+    // Small delay to ensure delete is processed
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    // Insert updated trace with all final values
+    const trace: Record<string, unknown> = {
+      trace_id: traceId,
+      project_id: this.projectId,
+      session_id: existing.session_id,
+      user_id: existing.user_id,
+      correlation_id: existing.correlation_id,
+      name: existing.name,
+      status: data.status,
+      start_time: toClickHouseDateTime(existing.start_time),
+      end_time: data.end_time ? toClickHouseDateTime(data.end_time) : null,
+      duration_ms: duration_ms,
+      total_tokens: data.total_tokens,
+      total_cost: data.total_cost,
+      span_count: data.span_count,
+      metadata: JSON.stringify(existing.metadata),
+      tags: existing.tags,
+      environment: existing.environment,
+      release: existing.release,
+      created_at: toClickHouseDateTime(existing.created_at),
+    };
+
+    await insert('traces', [trace]);
+    
+    logger.debug({ traceId, tokens: data.total_tokens, cost: data.total_cost }, 'Trace completed with metrics');
+  }
+
+  /**
    * Map database row to Trace object
    */
   private mapToTrace(row: Record<string, unknown>): Trace {

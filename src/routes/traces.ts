@@ -111,8 +111,9 @@ const BatchSpanItemSchema = z.object({
   span_id: z.string(),
   trace_id: z.string(),
   parent_span_id: z.string().nullable().optional(),
+  depth: z.number().int().min(0).optional().default(0),  // SDK sends depth, maps to level
   name: z.string(),
-  type: z.enum(['llm', 'tool', 'retrieval', 'embedding', 'agent', 'chain', 'reranking', 'custom']).optional().default('custom'),
+  type: z.enum(['llm', 'tool', 'retrieval', 'embedding', 'agent', 'chain', 'reranking', 'custom', 'mcp', 'mcp_tool', 'mcp_resource', 'mcp_prompt']).optional().default('custom'),
   status: z.enum(['pending', 'running', 'success', 'error']).optional().default('success'),
   start_time: z.string().optional(),
   end_time: z.string().nullable().optional(),
@@ -213,7 +214,7 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
 
     const projectId = getProjectId(req);
     const traceService = new TraceService(projectId);
-    const spanService = new SpanService(projectId);
+    const spanService = new SpanService();
     
     const spans = parseResult.data;
     const traceIds = new Set<string>();
@@ -235,7 +236,9 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
           await traceService.create({
             trace_id: traceId,
             name: firstSpan?.name || 'SDK Trace',
-            status: 'running',
+            metadata: {},
+            tags: [],
+            environment: 'development',
           });
           createdTraces.add(traceId);
         }
@@ -246,7 +249,9 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
           await traceService.create({
             trace_id: traceId,
             name: firstSpan?.name || 'SDK Trace',
-            status: 'running',
+            metadata: {},
+            tags: [],
+            environment: 'development',
           });
           createdTraces.add(traceId);
         } catch (createErr) {
@@ -256,55 +261,80 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
       }
     }
     
-    // Process each span
+    // Track aggregated metrics per trace for updating trace records
+    const traceMetrics: Map<string, { tokens: number; cost: number; spanCount: number; maxEndTime: Date | null; status: string }> = new Map();
+    
+    // Process each span - use createComplete to insert with final values
+    // This avoids ClickHouse async mutation issues with ALTER TABLE UPDATE
     let processed = 0;
     for (const spanData of spans) {
       try {
-        // Create the span
-        await spanService.create(spanData.trace_id, {
-          span_id: spanData.span_id,
-          parent_span_id: spanData.parent_span_id || undefined,
-          name: spanData.name,
-          type: spanData.type,
-          start_time: spanData.start_time,
-          input: spanData.input,
-          metadata: spanData.metadata,
-          model: spanData.model,
-        });
+        // Create the span with all final values in a single INSERT
+        await spanService.createComplete(
+          spanData.trace_id,
+          {
+            span_id: spanData.span_id,
+            parent_span_id: spanData.parent_span_id,
+            name: spanData.name,
+            type: spanData.type,
+            status: spanData.status,
+            start_time: spanData.start_time,
+            end_time: spanData.end_time,
+            input: spanData.input,
+            output: spanData.output,
+            metadata: spanData.metadata,
+            model: spanData.model,
+            prompt_tokens: spanData.prompt_tokens,
+            completion_tokens: spanData.completion_tokens,
+            total_tokens: spanData.total_tokens,
+            cost: spanData.cost,
+            error: spanData.error ? {
+              type: spanData.error.type,
+              message: spanData.error.message,
+              stacktrace: spanData.error.stacktrace,
+            } : undefined,
+          },
+          spanData.depth  // Pass depth as level
+        );
         
-        // Update the span with completion data
-        const updateData: Record<string, unknown> = {
-          status: spanData.status,
-          output: spanData.output,
-        };
+        // Accumulate metrics for this trace
+        const metrics = traceMetrics.get(spanData.trace_id) || { tokens: 0, cost: 0, spanCount: 0, maxEndTime: null, status: 'success' };
+        metrics.tokens += spanData.total_tokens || 0;
+        metrics.cost += spanData.cost || 0;
+        metrics.spanCount += 1;
         
+        // Track the latest end time for duration calculation
         if (spanData.end_time) {
-          updateData.end_time = spanData.end_time;
-        }
-        if (spanData.prompt_tokens !== undefined) {
-          updateData.prompt_tokens = spanData.prompt_tokens;
-        }
-        if (spanData.completion_tokens !== undefined) {
-          updateData.completion_tokens = spanData.completion_tokens;
-        }
-        if (spanData.total_tokens !== undefined) {
-          updateData.total_tokens = spanData.total_tokens;
-        }
-        if (spanData.cost !== undefined) {
-          updateData.cost = spanData.cost;
-        }
-        if (spanData.error) {
-          updateData.error = {
-            type: spanData.error.type,
-            message: spanData.error.message,
-            stack: spanData.error.stacktrace,
-          };
+          const endTime = new Date(spanData.end_time);
+          if (!metrics.maxEndTime || endTime > metrics.maxEndTime) {
+            metrics.maxEndTime = endTime;
+          }
         }
         
-        await spanService.update(spanData.span_id, updateData);
+        // If any span has error status, mark trace as error
+        if (spanData.status === 'error') {
+          metrics.status = 'error';
+        }
+        
+        traceMetrics.set(spanData.trace_id, metrics);
         processed++;
       } catch (err) {
         logger.error({ err, spanId: spanData.span_id }, 'Failed to process span in batch');
+      }
+    }
+    
+    // Update trace metrics (tokens, cost, duration, status)
+    for (const [traceId, metrics] of traceMetrics) {
+      try {
+        await traceService.completeTrace(traceId, {
+          total_tokens: metrics.tokens,
+          total_cost: metrics.cost,
+          span_count: metrics.spanCount,
+          end_time: metrics.maxEndTime,
+          status: metrics.status,
+        });
+      } catch (err) {
+        logger.warn({ err, traceId }, 'Failed to update trace metrics');
       }
     }
 

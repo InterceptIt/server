@@ -34,14 +34,14 @@ export class SessionService {
       project_id: this.projectId,
       user_id: input.user_id ?? null,
       name: input.name ?? null,
-      started_at: toClickHouseDateTime(now),
-      last_activity_at: toClickHouseDateTime(now),
+      start_time: toClickHouseDateTime(now),
+      end_time: null,
       trace_count: 0,
       total_tokens: 0,
       total_cost: 0,
-      context_tokens: 0,
       metadata: JSON.stringify(input.metadata ?? {}),
       created_at: toClickHouseDateTime(now),
+      updated_at: toClickHouseDateTime(now),
     };
 
     await insert('sessions', [session]);
@@ -68,9 +68,9 @@ export class SessionService {
       params['metadata'] = JSON.stringify(input.metadata);
     }
 
-    // Always update last_activity_at
-    setClauses.push('last_activity_at = {last_activity:DateTime64(3)}');
-    params['last_activity'] = toClickHouseDateTime(new Date());
+    // Always update updated_at
+    setClauses.push('updated_at = {updated_at:DateTime64(3)}');
+    params['updated_at'] = toClickHouseDateTime(new Date());
 
     if (setClauses.length === 0) return;
 
@@ -117,17 +117,17 @@ export class SessionService {
     }
 
     if (queryParams.start_time) {
-      conditions.push('started_at >= parseDateTimeBestEffort({start_time:String})');
+      conditions.push('start_time >= parseDateTimeBestEffort({start_time:String})');
       params['start_time'] = queryParams.start_time;
     }
 
     if (queryParams.end_time) {
-      conditions.push('started_at <= parseDateTimeBestEffort({end_time:String})');
+      conditions.push('start_time <= parseDateTimeBestEffort({end_time:String})');
       params['end_time'] = queryParams.end_time;
     }
 
     const whereClause = conditions.join(' AND ');
-    const orderColumn = queryParams.sort_by === 'started_at' ? 'started_at' : 'last_activity_at';
+    const orderColumn = queryParams.sort_by === 'started_at' ? 'start_time' : 'updated_at';
     const orderBy = `${orderColumn} ${queryParams.sort_order.toUpperCase()}`;
 
     // Get total count
@@ -350,7 +350,7 @@ export class SessionService {
         trace_count = trace_count + 1,
         total_tokens = total_tokens + {tokens:UInt32},
         total_cost = total_cost + {cost:Decimal64(8)},
-        last_activity_at = {last_activity:DateTime64(3)}
+        updated_at = {updated_at:DateTime64(3)}
       WHERE session_id = {session_id:UUID} AND project_id = {project_id:UUID}
     `;
 
@@ -359,7 +359,7 @@ export class SessionService {
       project_id: this.projectId,
       tokens,
       cost,
-      last_activity: toClickHouseDateTime(new Date()),
+      updated_at: toClickHouseDateTime(new Date()),
     });
   }
 
@@ -372,12 +372,12 @@ export class SessionService {
       project_id: String(row['project_id']),
       user_id: row['user_id'] ? String(row['user_id']) : null,
       name: row['name'] ? String(row['name']) : null,
-      started_at: new Date(String(row['started_at'])),
-      last_activity_at: new Date(String(row['last_activity_at'])),
+      started_at: new Date(String(row['start_time'])),
+      last_activity_at: new Date(String(row['updated_at'])),
       trace_count: Number(row['trace_count']),
       total_tokens: Number(row['total_tokens']),
       total_cost: Number(row['total_cost']),
-      context_tokens: Number(row['context_tokens']),
+      context_tokens: 0,
       metadata: typeof row['metadata'] === 'string' ? JSON.parse(row['metadata']) : row['metadata'] as Record<string, unknown>,
       created_at: new Date(String(row['created_at'])),
     };

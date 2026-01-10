@@ -63,14 +63,14 @@ interface Session {
   project_id: string;
   user_id: string | null;
   name: string | null;
-  started_at: string;
-  last_activity_at: string;
+  start_time: string;
+  end_time: string | null;
   trace_count: number;
   total_tokens: number;
   total_cost: number;
-  context_tokens: number;
   metadata: string;
   created_at: string;
+  updated_at: string;
 }
 
 const models = [
@@ -159,14 +159,14 @@ async function seedData() {
       project_id: PROJECT_ID,
       user_id: randomItem(userIds),
       name: `Session ${i + 1}`,
-      started_at: toClickHouseDateTime(startedAt),
-      last_activity_at: toClickHouseDateTime(startedAt),
+      start_time: toClickHouseDateTime(startedAt),
+      end_time: null,
       trace_count: 0,
       total_tokens: 0,
       total_cost: 0,
-      context_tokens: 0,
       metadata: JSON.stringify({ session_type: 'conversation' }),
       created_at: toClickHouseDateTime(startedAt),
+      updated_at: toClickHouseDateTime(startedAt),
     });
   }
 
@@ -301,7 +301,7 @@ async function seedData() {
         session.trace_count++;
         session.total_tokens += totalTokens;
         session.total_cost += totalCost;
-        session.last_activity_at = toClickHouseDateTime(endTime);
+        session.updated_at = toClickHouseDateTime(endTime);
       }
     }
   }

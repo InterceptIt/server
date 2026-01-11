@@ -1,0 +1,108 @@
+"""
+Intercept SDK Demo - Simple Tracing (like Langfuse)
+"""
+
+import os
+import time
+import intercept
+
+# Initialize SDK
+intercept.init(
+    api_key="int_00000000-0000-0000-0000-000000000001_sk_test123",
+    base_url="http://localhost:8080/api/v1",
+    environment="development",
+    debug=True,
+)
+
+
+@intercept.intercept(type="llm", name="openai-chat")
+def call_openai(prompt: str) -> dict:
+    """Make an OpenAI API call with token tracking."""
+    from openai import OpenAI
+    
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        # Return mock response if no API key
+        print("⚠️  No OPENAI_API_KEY set, using mock response")
+        span = intercept.get_current_span()
+        if span:
+            span.set_model("gpt-4o-mini")
+            span.set_tokens(prompt=25, completion=15, total=40)
+            span.set_cost(0.0001)  # Mock cost
+        return {
+            "content": "Hello! This is a mock response.",
+            "tokens": {"prompt": 25, "completion": 15, "total": 40}
+        }
+    
+    client = OpenAI(api_key=api_key)
+    
+    response = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[
+            {"role": "system", "content": "You are a helpful assistant."},
+            {"role": "user", "content": prompt}
+        ],
+        max_tokens=100,
+    )
+    
+    # Get the current span and set token/cost info
+    span = intercept.get_current_span()
+    if span:
+        span.set_model("gpt-4o-mini")
+        span.set_tokens(
+            prompt=response.usage.prompt_tokens,
+            completion=response.usage.completion_tokens,
+            total=response.usage.total_tokens,
+        )
+
+    return {
+        "content": response.choices[0].message.content,
+        "tokens": {
+            "prompt": response.usage.prompt_tokens,
+            "completion": response.usage.completion_tokens,
+            "total": response.usage.total_tokens,
+        }
+    }
+
+
+# Just add @intercept.intercept - automatically captures function name, input, output
+@intercept.intercept
+def my_function(msg: str) -> str:
+    """Function name becomes trace name. Input/output captured automatically."""
+    time.sleep(0.1)
+    
+    # Call LLM
+    llm_result = call_openai(f"Say hello to someone named in this message: {msg}")
+    print(f"LLM response: {llm_result['content'][:50]}...")
+    
+    result2 = another_function({"value": 42})
+    result3 = another_function2({"value": 43})
+    print(f"another_function → {result2}")
+    return f"Processed: {msg}"
+
+@intercept.intercept
+def another_function2(data: dict) -> dict:
+    """Another traced function."""
+    time.sleep(0.05)
+    return {"result": data.get("value", 0) * 3}
+
+@intercept.intercept
+def another_function(data: dict) -> dict:
+    """Another traced function."""
+    time.sleep(0.05)
+    return {"result": data.get("value", 0) * 2}
+
+
+if __name__ == "__main__":
+    print("🔍 Intercept SDK Demo\n")
+    
+    # Call traced functions
+    result1 = my_function("Hello World")
+    print(f"my_function → {result1}")
+    
+
+    # Flush and shutdown
+    intercept.flush()
+    intercept.shutdown()
+    
+    print("\n✅ Check dashboard at http://localhost:3000")

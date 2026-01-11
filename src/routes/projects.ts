@@ -3,7 +3,28 @@ import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import { query, insert } from '../db/clickhouse.js';
 import { ApiError } from '../middleware/error.js';
+import { getProjectId } from '../middleware/auth.js';
 import { logger } from '../lib/logger.js';
+
+// Type for project query result
+interface ProjectRow {
+  project_id: string;
+  name: string;
+  display_name: string;
+  description: string;
+  owner_id: string;
+  team_members: string[];
+  settings: string;
+  api_keys: string[];
+  status: string;
+  created_at: string;
+  updated_at: string;
+  trace_count?: number;
+  session_count?: number;
+  total_cost?: number;
+  last_activity?: string;
+  first_activity?: string;
+}
 
 const projectsRouter = Router();
 
@@ -75,7 +96,7 @@ projectsRouter.get('/projects', async (req: Request, res: Response, next: NextFu
   try {
     const parseResult = ProjectQuerySchema.safeParse(req.query);
     if (!parseResult.success) {
-      throw new ApiError(400, 'Invalid query parameters', parseResult.error.errors);
+      throw ApiError.badRequest('Invalid query parameters', parseResult.error.format());
     }
 
     const { limit, offset, status } = parseResult.data;
@@ -109,7 +130,7 @@ projectsRouter.get('/projects', async (req: Request, res: Response, next: NextFu
         max(t.start_time) as last_activity
       FROM projects p
       LEFT JOIN traces t ON p.project_id = t.project_id AND t.start_time >= now() - INTERVAL 30 DAY
-      LEFT JOIN sessions s ON p.project_id = s.session_id AND s.start_time >= now() - INTERVAL 30 DAY
+      LEFT JOIN sessions s ON p.project_id = s.project_id AND s.started_at >= now() - INTERVAL 30 DAY
       WHERE ${conditions.join(' AND ')}
       GROUP BY p.project_id, p.name, p.display_name, p.description, p.owner_id, 
                p.team_members, p.settings, p.api_keys, p.status, p.created_at, p.updated_at
@@ -117,7 +138,7 @@ projectsRouter.get('/projects', async (req: Request, res: Response, next: NextFu
       LIMIT {limit:UInt32} OFFSET {offset:UInt32}
     `;
 
-    const projects = await query(projectsQuery, params);
+    const projects = await query<ProjectRow>(projectsQuery, params);
 
     // Get total count
     const countQuery = `
@@ -133,7 +154,7 @@ projectsRouter.get('/projects', async (req: Request, res: Response, next: NextFu
     const total = countResult[0]?.total || 0;
 
     res.json({
-      data: projects.map(project => ({
+      data: projects.map((project: ProjectRow) => ({
         ...project,
         settings: project.settings ? JSON.parse(project.settings) : {},
         stats: {
@@ -205,19 +226,19 @@ projectsRouter.post('/projects', async (req: Request, res: Response, next: NextF
   try {
     const parseResult = CreateProjectSchema.safeParse(req.body);
     if (!parseResult.success) {
-      throw new ApiError(400, 'Invalid request body', parseResult.error.errors);
+      throw ApiError.badRequest('Invalid request body', parseResult.error.format());
     }
 
     const { name, display_name, description, team_members, settings } = parseResult.data;
 
     // Check if project name already exists
-    const existingProject = await query(
+    const existingProject = await query<{ project_id: string }>(
       'SELECT project_id FROM projects WHERE name = {name:String}',
       { name }
     );
 
     if (existingProject.length > 0) {
-      throw new ApiError(409, 'Project name already exists');
+      throw ApiError.conflict('Project name already exists');
     }
 
     const projectId = uuidv4();
@@ -232,7 +253,7 @@ projectsRouter.post('/projects', async (req: Request, res: Response, next: NextF
       name,
       display_name,
       description: description || '',
-      owner_id: req.user?.id || 'system', // TODO: Get from authenticated user
+      owner_id: req.project?.projectId || 'system', // Use project context from auth
       team_members: team_members || [],
       settings: JSON.stringify(settings || {}),
       api_keys: [prodApiKey, testApiKey],
@@ -314,13 +335,13 @@ projectsRouter.get('/projects/:projectId', async (req: Request, res: Response, n
                p.team_members, p.settings, p.api_keys, p.status, p.created_at, p.updated_at
     `;
 
-    const projects = await query(projectQuery, { projectId });
+    const projects = await query<ProjectRow>(projectQuery, { projectId });
 
     if (projects.length === 0) {
-      throw new ApiError(404, 'Project not found');
+      throw ApiError.notFound('Project not found');
     }
 
-    const project = projects[0];
+    const project = projects[0]!;
 
     res.json({
       ...project,
@@ -386,19 +407,19 @@ projectsRouter.put('/projects/:projectId', async (req: Request, res: Response, n
     const parseResult = UpdateProjectSchema.safeParse(req.body);
     
     if (!parseResult.success) {
-      throw new ApiError(400, 'Invalid request body', parseResult.error.errors);
+      throw ApiError.badRequest('Invalid request body', parseResult.error.format());
     }
 
     const updates = parseResult.data;
 
     // Check if project exists
-    const existingProject = await query(
+    const existingProject = await query<{ project_id: string }>(
       'SELECT project_id FROM projects WHERE project_id = {projectId:UUID}',
       { projectId }
     );
 
     if (existingProject.length === 0) {
-      throw new ApiError(404, 'Project not found');
+      throw ApiError.notFound('Project not found');
     }
 
     // Build update query
@@ -429,7 +450,8 @@ projectsRouter.put('/projects/:projectId', async (req: Request, res: Response, n
     params.updated_at = new Date().toISOString().replace('T', ' ').replace('Z', '');
 
     if (setClauses.length === 0) {
-      return res.json({ message: 'No updates provided' });
+      res.json({ message: 'No updates provided' });
+      return;
     }
 
     const updateQuery = `
@@ -475,13 +497,13 @@ projectsRouter.delete('/projects/:projectId', async (req: Request, res: Response
     const { projectId } = req.params;
 
     // Check if project exists
-    const existingProject = await query(
+    const existingProject = await query<{ project_id: string }>(
       'SELECT project_id FROM projects WHERE project_id = {projectId:UUID}',
       { projectId }
     );
 
     if (existingProject.length === 0) {
-      throw new ApiError(404, 'Project not found');
+      throw ApiError.notFound('Project not found');
     }
 
     // Soft delete by updating status

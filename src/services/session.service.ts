@@ -34,13 +34,13 @@ export class SessionService {
       project_id: this.projectId,
       user_id: input.user_id ?? null,
       name: input.name ?? null,
-      started_at: toClickHouseDateTime(now),
-      last_activity_at: toClickHouseDateTime(now),
+      start_time: toClickHouseDateTime(now), // Use start_time (database column name)
       trace_count: 0,
       total_tokens: 0,
       total_cost: 0,
       metadata: JSON.stringify(input.metadata ?? {}),
       created_at: toClickHouseDateTime(now),
+      updated_at: toClickHouseDateTime(now), // Use updated_at (database column name)
     };
 
     await insert('sessions', [session]);
@@ -67,9 +67,9 @@ export class SessionService {
       params['metadata'] = JSON.stringify(input.metadata);
     }
 
-    // Always update last_activity_at
-    setClauses.push('last_activity_at = {last_activity_at:DateTime64(3)}');
-    params['last_activity_at'] = toClickHouseDateTime(new Date());
+    // Always update updated_at (which maps to last_activity_at in domain model)
+    setClauses.push('updated_at = {updated_at:DateTime64(3)}');
+    params['updated_at'] = toClickHouseDateTime(new Date());
 
     if (setClauses.length === 0) return;
 
@@ -126,7 +126,9 @@ export class SessionService {
     }
 
     const whereClause = conditions.join(' AND ');
-    const orderColumn = queryParams.sort_by === 'started_at' ? 'started_at' : 'last_activity_at';
+    // Map sort_by to actual database columns
+    // started_at -> start_time, last_activity -> updated_at
+    const orderColumn = queryParams.sort_by === 'started_at' ? 'start_time' : 'updated_at';
     const orderBy = `${orderColumn} ${queryParams.sort_order.toUpperCase()}`;
 
     // Get total count
@@ -349,7 +351,7 @@ export class SessionService {
         trace_count = trace_count + 1,
         total_tokens = total_tokens + {tokens:UInt32},
         total_cost = total_cost + {cost:Decimal64(8)},
-        last_activity_at = {last_activity_at:DateTime64(3)}
+        updated_at = {updated_at:DateTime64(3)}
       WHERE session_id = {session_id:UUID} AND project_id = {project_id:UUID}
     `;
 
@@ -358,7 +360,7 @@ export class SessionService {
       project_id: this.projectId,
       tokens,
       cost,
-      last_activity_at: toClickHouseDateTime(new Date()),
+      updated_at: toClickHouseDateTime(new Date()),
     });
   }
 
@@ -371,8 +373,9 @@ export class SessionService {
       project_id: String(row['project_id']),
       user_id: row['user_id'] ? String(row['user_id']) : null,
       name: row['name'] ? String(row['name']) : null,
-      started_at: new Date(String(row['started_at'])),
-      last_activity_at: new Date(String(row['last_activity_at'])),
+      // Map database columns to domain model: start_time -> started_at, updated_at -> last_activity_at
+      started_at: new Date(String(row['start_time'] || row['started_at'] || row['created_at'])),
+      last_activity_at: new Date(String(row['updated_at'] || row['last_activity_at'] || row['created_at'])),
       trace_count: Number(row['trace_count']),
       total_tokens: Number(row['total_tokens']),
       total_cost: Number(row['total_cost']),

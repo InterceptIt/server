@@ -20,6 +20,7 @@ import { performanceRouter } from './routes/performance.js';
 import { cacheRouter } from './routes/cache.js';
 import mcpRouter from './routes/mcp.js';
 import { projectsRouter } from './routes/projects.js';
+import { llmProvidersRouter } from './routes/llm-providers.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { authMiddleware } from './middleware/auth.js';
 import { startBufferService, stopBufferService, rabbitmqService, websocketService } from './services/index.js';
@@ -85,6 +86,7 @@ function createApp() {
   // API Routes
   app.use('/api/v1', healthRouter);
   app.use('/api/v1', projectsRouter);  // Projects management
+  app.use('/api/v1', llmProvidersRouter);  // LLM Provider configuration
   app.use('/api/v1', traceRouter);
   app.use('/api/v1', sessionsRouter);  // Sessions management
   app.use('/api/v1', promptsRouter);  // Prompt management (Phase 2)

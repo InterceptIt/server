@@ -59,10 +59,7 @@ function delay(ms: number): Promise<void> {
 app.post('/v1/chat/completions', async (req, res) => {
   try {
     const body: ChatCompletionRequest = req.body;
-    const { model, messages, temperature, max_tokens, top_p, stop } = body;
-    
-    // Simulate API delay (100-500ms)
-    await delay(100 + Math.random() * 400);
+    const { model, messages, temperature, max_tokens, top_p, stop, stream } = body;
     
     // Check for error scenarios
     const apiKey = req.headers.authorization?.replace('Bearer ', '');
@@ -95,6 +92,57 @@ app.post('/v1/chat/completions', async (req, res) => {
     
     // Generate mock response
     const mockContent = generateMockResponse(messages);
+    
+    // Handle streaming
+    if (stream) {
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Connection', 'keep-alive');
+      
+      // Simulate streaming by sending content in chunks
+      const words = mockContent.split(' ');
+      for (let i = 0; i < words.length; i++) {
+        const word = words[i] + (i < words.length - 1 ? ' ' : '');
+        await delay(50 + Math.random() * 100);
+        
+        res.write(`data: ${JSON.stringify({
+          id: `chatcmpl-mock-${Date.now()}`,
+          object: 'chat.completion.chunk',
+          created: Math.floor(Date.now() / 1000),
+          model: model || 'gpt-4',
+          choices: [{
+            index: 0,
+            delta: { content: word },
+            finish_reason: null
+          }]
+        })}\n\n`);
+      }
+      
+      // Send final chunk with usage
+      res.write(`data: ${JSON.stringify({
+        id: `chatcmpl-mock-${Date.now()}`,
+        object: 'chat.completion.chunk',
+        created: Math.floor(Date.now() / 1000),
+        model: model || 'gpt-4',
+        choices: [{
+          index: 0,
+          delta: {},
+          finish_reason: stop ? 'stop' : 'length'
+        }],
+        usage: {
+          prompt_tokens: promptTokens,
+          completion_tokens: completionTokens,
+          total_tokens: totalTokens
+        }
+      })}\n\n`);
+      
+      res.write('data: [DONE]\n\n');
+      res.end();
+      return;
+    }
+    
+    // Non-streaming response
+    await delay(100 + Math.random() * 400);
     
     res.json({
       id: `chatcmpl-mock-${Date.now()}`,

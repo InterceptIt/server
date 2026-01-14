@@ -16,9 +16,10 @@ export class AnthropicAdapter implements LLMAdapter {
   readonly provider = 'anthropic' as const;
   private client: Anthropic;
 
-  constructor(apiKey?: string) {
+  constructor(apiKey?: string, baseURL?: string) {
     this.client = new Anthropic({
       apiKey: apiKey || process.env.ANTHROPIC_API_KEY,
+      baseURL: baseURL || process.env.ANTHROPIC_API_BASE_URL || undefined,
     });
   }
 

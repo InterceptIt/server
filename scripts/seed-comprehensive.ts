@@ -10,7 +10,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import { getClickHouseClient } from '../src/db/clickhouse.js';
+import { getClickHouseClient, query } from '../src/db/clickhouse.js';
 import { logger } from '../src/lib/logger.js';
 import { toClickHouseDateTime } from '../src/lib/datetime.js';
 
@@ -132,10 +132,57 @@ function calculateCost(promptTokens: number, completionTokens: number, model: ty
   return (promptTokens / 1000) * model.inputCost + (completionTokens / 1000) * model.outputCost;
 }
 
+async function createDefaultProject() {
+  logger.info('Checking for default project...');
+  
+  // Check if project already exists
+  const existingProject = await query<{ project_id: string }>(
+    'SELECT project_id FROM projects WHERE project_id = {projectId:UUID}',
+    { projectId: PROJECT_ID }
+  );
+  
+  if (existingProject.length > 0) {
+    logger.info('Default project already exists, skipping creation');
+    return;
+  }
+  
+  logger.info('Creating default project...');
+  
+  const client = getClickHouseClient();
+  const now = new Date();
+  const testApiKey = `int_${PROJECT_ID}_test_secret_key`;
+  const prodApiKey = `int_${PROJECT_ID}_prod_secret_key`;
+  
+  await client.insert({
+    table: 'projects',
+    values: [{
+      project_id: PROJECT_ID,
+      name: 'default-project',
+      display_name: 'Default Project',
+      description: 'Default project for testing and development',
+      owner_id: 'system',
+      team_members: [],
+      settings: JSON.stringify({}),
+      api_keys: [testApiKey, prodApiKey],
+      status: 'active',
+      created_at: toClickHouseDateTime(now),
+      updated_at: toClickHouseDateTime(now),
+    }],
+    format: 'JSONEachRow',
+  });
+  
+  logger.info('✅ Default project created successfully');
+  logger.info(`   Project ID: ${PROJECT_ID}`);
+  logger.info(`   Test API Key: ${testApiKey}`);
+}
+
 async function seedData() {
   const client = getClickHouseClient();
   
   logger.info('Starting comprehensive data seeding...');
+  
+  // Create default project first
+  await createDefaultProject();
 
   const traces: Trace[] = [];
   const spans: Span[] = [];

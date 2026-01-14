@@ -59,10 +59,7 @@ function delay(ms: number): Promise<void> {
 app.post('/v1/messages', async (req, res) => {
   try {
     const body: AnthropicRequest = req.body;
-    const { model, messages, max_tokens, temperature, top_p, stop_sequences } = body;
-    
-    // Simulate API delay (150-600ms)
-    await delay(150 + Math.random() * 450);
+    const { model, messages, max_tokens, temperature, top_p, stop_sequences, stream } = body;
     
     // Check for error scenarios
     const apiKey = req.headers['x-api-key'] || req.headers['anthropic-api-key'];
@@ -92,6 +89,68 @@ app.post('/v1/messages', async (req, res) => {
     
     // Generate mock response
     const mockContent = generateMockResponse(messages);
+    
+    // Handle streaming
+    if (stream) {
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Connection', 'keep-alive');
+      
+      // Send message_start event
+      res.write(`event: message_start\n`);
+      res.write(`data: ${JSON.stringify({
+        type: 'message_start',
+        message: {
+          id: `msg-${Date.now()}`,
+          type: 'message',
+          role: 'assistant',
+          model: model || 'claude-3-opus-20240229',
+          usage: { input_tokens: inputTokens }
+        }
+      })}\n\n`);
+      
+      // Simulate streaming by sending content in chunks
+      const words = mockContent.split(' ');
+      for (let i = 0; i < words.length; i++) {
+        const word = words[i] + (i < words.length - 1 ? ' ' : '');
+        await delay(50 + Math.random() * 100);
+        
+        res.write(`event: content_block_delta\n`);
+        res.write(`data: ${JSON.stringify({
+          type: 'content_block_delta',
+          index: 0,
+          delta: {
+            type: 'text_delta',
+            text: word
+          }
+        })}\n\n`);
+      }
+      
+      // Send message_delta
+      res.write(`event: message_delta\n`);
+      res.write(`data: ${JSON.stringify({
+        type: 'message_delta',
+        delta: {
+          stop_reason: stop_sequences ? 'stop_sequence' : 'end_turn',
+          stop_sequence: null
+        },
+        usage: {
+          output_tokens: outputTokens
+        }
+      })}\n\n`);
+      
+      // Send message_stop
+      res.write(`event: message_stop\n`);
+      res.write(`data: ${JSON.stringify({
+        type: 'message_stop'
+      })}\n\n`);
+      
+      res.end();
+      return;
+    }
+    
+    // Non-streaming response
+    await delay(150 + Math.random() * 450);
     
     res.json({
       id: `msg-${Date.now()}`,

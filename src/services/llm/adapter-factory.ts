@@ -22,10 +22,16 @@ export class LLMAdapterFactory {
 
     switch (provider) {
       case 'openai':
-        adapter = new OpenAIAdapter();
+        adapter = new OpenAIAdapter(
+          undefined,
+          process.env.OPENAI_API_BASE_URL
+        );
         break;
       case 'anthropic':
-        adapter = new AnthropicAdapter();
+        adapter = new AnthropicAdapter(
+          undefined,
+          process.env.ANTHROPIC_API_BASE_URL
+        );
         break;
       case 'google':
         throw new Error('Google AI adapter not yet implemented');

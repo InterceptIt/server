@@ -25,6 +25,7 @@ interface AnthropicRequest {
   temperature?: number;
   top_p?: number;
   stop_sequences?: string[];
+  stream?: boolean;
 }
 
 function calculateTokens(text: string): number {

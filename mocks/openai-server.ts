@@ -25,6 +25,7 @@ interface ChatCompletionRequest {
   max_tokens?: number;
   top_p?: number;
   stop?: string[];
+  stream?: boolean;
 }
 
 function calculateTokens(text: string): number {

@@ -135,12 +135,20 @@ export class SessionService {
     const countResult = await query<{ total: number }>(countSql, params);
     const total = countResult[0]?.total ?? 0;
 
-    // Get paginated results
+    // Get paginated results with dynamic trace count
     const dataSql = `
-      SELECT *
-      FROM sessions FINAL
-      WHERE ${whereClause}
-      ORDER BY ${orderBy}
+      SELECT 
+        s.*,
+        countIf(t.trace_id IS NOT NULL) as actual_trace_count,
+        sumIf(t.total_tokens, t.trace_id IS NOT NULL) as actual_total_tokens,
+        sumIf(t.total_cost, t.trace_id IS NOT NULL) as actual_total_cost
+      FROM sessions s FINAL
+      LEFT JOIN traces t ON s.session_id = t.session_id AND s.project_id = t.project_id
+      WHERE ${whereClause.replace(/project_id/g, 's.project_id')}
+      GROUP BY s.session_id, s.project_id, s.user_id, s.name, s.started_at, 
+               s.last_activity_at, s.trace_count, s.total_tokens, s.total_cost,
+               s.context_tokens, s.metadata, s.created_at
+      ORDER BY ${orderBy.replace(/started_at|last_activity_at/g, (m) => `s.${m}`)}
       LIMIT {limit:UInt32}
       OFFSET {offset:UInt32}
     `;
@@ -149,7 +157,15 @@ export class SessionService {
     params['offset'] = queryParams.offset;
 
     const results = await query<Record<string, unknown>>(dataSql, params);
-    const sessions = results.map((r) => this.mapToSession(r));
+    // Use actual counts from join instead of stored values
+    const sessions = results.map((r) => {
+      const session = this.mapToSession(r);
+      // Override with dynamic counts
+      session.trace_count = Number(r['actual_trace_count'] ?? r['trace_count'] ?? 0);
+      session.total_tokens = Number(r['actual_total_tokens'] ?? r['total_tokens'] ?? 0);
+      session.total_cost = Number(r['actual_total_cost'] ?? r['total_cost'] ?? 0);
+      return session;
+    });
 
     return { sessions, total };
   }

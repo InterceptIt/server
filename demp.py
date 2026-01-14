@@ -1,6 +1,8 @@
 """
-Intercept SDK - Failure Handling Test (Async)
-Sessions are now AUTO-CREATED by the server!
+Intercept SDK - Failure Handling Test
+Demonstrates Langfuse-style session behavior:
+  - Traces exist independently (no forced session)
+  - Sessions are OPTIONAL - only when you want to group traces
 """
 
 import asyncio
@@ -33,7 +35,7 @@ async def search_db(query: str):
     raise ConnectionError("DB connection refused: ECONNREFUSED")
 
 
-@intercept.intercept(name="agent-llm-success-tool-fail")
+@intercept.intercept(name="agent-flow")
 async def agent_flow(query: str):
     """LLM succeeds, tool fails."""
     llm_result = await call_gpt(query)
@@ -42,30 +44,60 @@ async def agent_flow(query: str):
 
 
 async def main():
-    print("❌ Failure Handling Test - AUTO SESSIONS\n")
-    print("No explicit session() needed - server creates them automatically!\n")
+    print("🔍 Intercept SDK - Langfuse-style Behavior\n")
 
-    # Test 1: First trace (will get auto-session)
-    print("🤖 Test 1: LLM + Tool failure...")
+    # ========================================
+    # PATTERN 1: Traces WITHOUT session (independent)
+    # ========================================
+    print("=" * 50)
+    print("PATTERN 1: Independent traces (no session)")
+    print("=" * 50)
+    
+    print("\n🤖 Trace 1: Standalone operation...")
     try:
         await agent_flow("Find users who signed up today")
     except ConnectionError as e:
-        print(f"   Caught: {e}\n")
+        print(f"   Caught: {e}")
 
-    # Test 2: Second trace (will get its own auto-session)
-    print("🤖 Test 2: Another operation...")
+    print("\n🤖 Trace 2: Another standalone operation...")
     try:
         await agent_flow("Search for products")
     except ConnectionError as e:
-        print(f"   Caught: {e}\n")
+        print(f"   Caught: {e}")
 
-    print("💾 Flushing...")
+    # ========================================
+    # PATTERN 2: Traces WITH session (grouped)
+    # ========================================
+    print("\n" + "=" * 50)
+    print("PATTERN 2: Grouped traces (with session)")
+    print("=" * 50)
+    
+    with intercept.session(user_id="demo-user") as session_id:
+        print(f"\n📍 Session: {session_id}")
+        
+        print("\n🤖 Trace 3: First in session...")
+        try:
+            await agent_flow("Help me with Python")
+        except ConnectionError as e:
+            print(f"   Caught: {e}")
+
+        print("\n🤖 Trace 4: Second in session (same group)...")
+        try:
+            await agent_flow("Now explain async/await")
+        except ConnectionError as e:
+            print(f"   Caught: {e}")
+
+    print("\n💾 Flushing...")
     intercept.flush()
     intercept.shutdown()
 
-    print("\n✅ Done! Check dashboard:")
-    print("   → Sessions page: 2 auto-created sessions (1 per trace)")
-    print("   → Each trace: LLM span (success) + Tool span (error)")
+    print("\n" + "=" * 50)
+    print("✅ Results in Dashboard:")
+    print("=" * 50)
+    print("📊 Traces page: 4 traces")
+    print("   - Trace 1 & 2: session_id = null (independent)")
+    print("   - Trace 3 & 4: session_id = same (grouped)")
+    print("📊 Sessions page: 1 session (containing Trace 3 & 4)")
 
 
 if __name__ == "__main__":

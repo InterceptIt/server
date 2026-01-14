@@ -2,8 +2,8 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { getProjectId } from '../middleware/auth.js';
 import { ApiError } from '../middleware/error.js';
-import { getClickHouseClient } from '../lib/clickhouse.js';
 import { logger } from '../lib/logger.js';
+import { query } from '../db/clickhouse.js';
 
 export const llmProvidersRouter = Router();
 
@@ -83,20 +83,17 @@ llmProvidersRouter.patch('/llm-providers/:provider', async (req: Request, res: R
       throw ApiError.badRequest('Invalid request body', parseResult.error.format());
     }
 
-    const client = getClickHouseClient();
-
     // Get current project settings
-    const projectResult = await client.query({
-      query: `SELECT settings FROM projects WHERE project_id = {projectId:UUID}`,
-      query_params: { projectId },
-      format: 'JSONEachRow',
-    });
+    const projects = await query<{ settings: string }>(
+      'SELECT settings FROM projects WHERE project_id = {projectId:UUID}',
+      { projectId }
+    );
 
-    if (projectResult.data.length === 0) {
+    if (projects.length === 0) {
       throw ApiError.notFound('Project not found');
     }
 
-    const project = projectResult.data[0];
+    const project = projects[0];
     const settings = project.settings ? JSON.parse(project.settings) : {};
     const providers: any[] = settings.llmProviders || getDefaultProviders();
 
@@ -116,13 +113,13 @@ llmProvidersRouter.patch('/llm-providers/:provider', async (req: Request, res: R
     settings.llmProviders = providers;
 
     // Update project settings
-    await client.command({
-      query: `ALTER TABLE projects UPDATE settings = {settings:String} WHERE project_id = {projectId:UUID}`,
-      query_params: {
+    await query(
+      `ALTER TABLE projects UPDATE settings = {settings:String}, updated_at = now() WHERE project_id = {projectId:UUID}`,
+      {
         projectId,
         settings: JSON.stringify(settings),
-      },
-    });
+      }
+    );
 
     res.json({
       success: true,
@@ -147,20 +144,17 @@ llmProvidersRouter.post('/llm-providers/:provider/models', async (req: Request, 
       throw ApiError.badRequest('Invalid request body', parseResult.error.format());
     }
 
-    const client = getClickHouseClient();
-
     // Get current project settings
-    const projectResult = await client.query({
-      query: `SELECT settings FROM projects WHERE project_id = {projectId:UUID}`,
-      query_params: { projectId },
-      format: 'JSONEachRow',
-    });
+    const projects = await query<{ settings: string }>(
+      'SELECT settings FROM projects WHERE project_id = {projectId:UUID}',
+      { projectId }
+    );
 
-    if (projectResult.data.length === 0) {
+    if (projects.length === 0) {
       throw ApiError.notFound('Project not found');
     }
 
-    const project = projectResult.data[0];
+    const project = projects[0];
     const settings = project.settings ? JSON.parse(project.settings) : {};
     const providers: any[] = settings.llmProviders || getDefaultProviders();
 
@@ -185,13 +179,13 @@ llmProvidersRouter.post('/llm-providers/:provider/models', async (req: Request, 
     settings.llmProviders = providers;
 
     // Update project settings
-    await client.command({
-      query: `ALTER TABLE projects UPDATE settings = {settings:String} WHERE project_id = {projectId:UUID}`,
-      query_params: {
+    await query(
+      `ALTER TABLE projects UPDATE settings = {settings:String}, updated_at = now() WHERE project_id = {projectId:UUID}`,
+      {
         projectId,
         settings: JSON.stringify(settings),
-      },
-    });
+      }
+    );
 
     res.json({
       success: true,
@@ -212,20 +206,17 @@ llmProvidersRouter.delete('/llm-providers/:provider/models/:modelId', async (req
     const provider = req.params.provider as string;
     const modelId = req.params.modelId as string;
 
-    const client = getClickHouseClient();
-
     // Get current project settings
-    const projectResult = await client.query({
-      query: `SELECT settings FROM projects WHERE project_id = {projectId:UUID}`,
-      query_params: { projectId },
-      format: 'JSONEachRow',
-    });
+    const projects = await query<{ settings: string }>(
+      'SELECT settings FROM projects WHERE project_id = {projectId:UUID}',
+      { projectId }
+    );
 
-    if (projectResult.data.length === 0) {
+    if (projects.length === 0) {
       throw ApiError.notFound('Project not found');
     }
 
-    const project = projectResult.data[0];
+    const project = projects[0];
     const settings = project.settings ? JSON.parse(project.settings) : {};
     const providers: any[] = settings.llmProviders || getDefaultProviders();
 
@@ -245,13 +236,13 @@ llmProvidersRouter.delete('/llm-providers/:provider/models/:modelId', async (req
     settings.llmProviders = providers;
 
     // Update project settings
-    await client.command({
-      query: `ALTER TABLE projects UPDATE settings = {settings:String} WHERE project_id = {projectId:UUID}`,
-      query_params: {
+    await query(
+      `ALTER TABLE projects UPDATE settings = {settings:String}, updated_at = now() WHERE project_id = {projectId:UUID}`,
+      {
         projectId,
         settings: JSON.stringify(settings),
-      },
-    });
+      }
+    );
 
     res.json({
       success: true,

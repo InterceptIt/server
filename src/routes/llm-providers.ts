@@ -22,7 +22,7 @@ const ModelConfigSchema = z.object({
 });
 
 const LLMProviderConfigSchema = z.object({
-  provider: z.enum(['openai', 'anthropic', 'google', 'mistral', 'cohere']),
+  provider: z.string().min(1).max(50), // Allow any provider name, not just enum
   displayName: z.string(),
   apiKey: z.string(),
   enabled: z.boolean(),
@@ -82,6 +82,65 @@ llmProvidersRouter.get('/llm-providers', async (req: Request, res: Response, nex
 });
 
 // =============================================
+// POST /llm-providers - Create new provider
+// =============================================
+
+llmProvidersRouter.post('/llm-providers', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const projectId = getProjectId(req);
+    const parseResult = LLMProviderConfigSchema.safeParse(req.body);
+
+    if (!parseResult.success) {
+      throw ApiError.badRequest('Invalid request body', parseResult.error.format());
+    }
+
+    // Get current project settings
+    const projects = await query<{ settings: string }>(
+      'SELECT settings FROM projects WHERE project_id = {projectId:UUID}',
+      { projectId }
+    );
+
+    if (projects.length === 0) {
+      throw ApiError.notFound('Project not found');
+    }
+
+    const project = projects[0];
+    if (!project) {
+      throw ApiError.notFound('Project not found');
+    }
+    const settings = project.settings ? JSON.parse(project.settings) : {};
+    const providers: any[] = settings.llmProviders || getDefaultProviders();
+
+    // Check if provider already exists
+    const existingProvider = providers.find(p => p.provider === parseResult.data.provider);
+    if (existingProvider) {
+      throw ApiError.badRequest(`Provider ${parseResult.data.provider} already exists`);
+    }
+
+    // Add new provider
+    providers.push(parseResult.data);
+    settings.llmProviders = providers;
+
+    // Update project settings
+    // Note: Don't update updated_at here as it's a key column in ClickHouse
+    await query(
+      `ALTER TABLE projects UPDATE settings = {settings:String} WHERE project_id = {projectId:UUID}`,
+      {
+        projectId,
+        settings: JSON.stringify(settings),
+      }
+    );
+
+    res.status(201).json({
+      success: true,
+      data: parseResult.data,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// =============================================
 // PATCH /llm-providers/:provider - Update provider config
 // =============================================
 
@@ -118,9 +177,17 @@ llmProvidersRouter.patch('/llm-providers/:provider', async (req: Request, res: R
       throw ApiError.notFound(`Provider ${provider} not found`);
     }
 
+    // Handle baseUrl: if it's an empty string, remove it; if undefined, keep existing
+    const updateData: any = { ...parseResult.data };
+    if (updateData.baseUrl === '') {
+      updateData.baseUrl = undefined; // Remove baseUrl if empty string
+    } else if (updateData.baseUrl === undefined) {
+      delete updateData.baseUrl; // Don't update if not provided
+    }
+
     const updatedProvider = {
       ...providers[providerIndex],
-      ...parseResult.data,
+      ...updateData,
       enabled: parseResult.data.enabled ?? (!!parseResult.data.apiKey),
     };
 
@@ -128,13 +195,17 @@ llmProvidersRouter.patch('/llm-providers/:provider', async (req: Request, res: R
     settings.llmProviders = providers;
 
     // Update project settings
+    // Note: Don't update updated_at here as it's a key column in ClickHouse
+    const settingsJson = JSON.stringify(settings);
     await query(
-      `ALTER TABLE projects UPDATE settings = {settings:String}, updated_at = now() WHERE project_id = {projectId:UUID}`,
+      `ALTER TABLE projects UPDATE settings = {settings:String} WHERE project_id = {projectId:UUID}`,
       {
         projectId,
-        settings: JSON.stringify(settings),
+        settings: settingsJson,
       }
     );
+
+    logger.info({ projectId, provider, updatedFields: Object.keys(updateData) }, 'Provider updated');
 
     res.json({
       success: true,
@@ -197,8 +268,9 @@ llmProvidersRouter.post('/llm-providers/:provider/models', async (req: Request, 
     settings.llmProviders = providers;
 
     // Update project settings
+    // Note: Don't update updated_at here as it's a key column in ClickHouse
     await query(
-      `ALTER TABLE projects UPDATE settings = {settings:String}, updated_at = now() WHERE project_id = {projectId:UUID}`,
+      `ALTER TABLE projects UPDATE settings = {settings:String} WHERE project_id = {projectId:UUID}`,
       {
         projectId,
         settings: JSON.stringify(settings),
@@ -257,8 +329,9 @@ llmProvidersRouter.delete('/llm-providers/:provider/models/:modelId', async (req
     settings.llmProviders = providers;
 
     // Update project settings
+    // Note: Don't update updated_at here as it's a key column in ClickHouse
     await query(
-      `ALTER TABLE projects UPDATE settings = {settings:String}, updated_at = now() WHERE project_id = {projectId:UUID}`,
+      `ALTER TABLE projects UPDATE settings = {settings:String} WHERE project_id = {projectId:UUID}`,
       {
         projectId,
         settings: JSON.stringify(settings),

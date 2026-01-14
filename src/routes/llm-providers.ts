@@ -18,6 +18,7 @@ const ModelConfigSchema = z.object({
   outputCostPer1k: z.number().min(0),
   maxTokens: z.number().int().min(1),
   isCustom: z.boolean().optional(),
+  baseUrl: z.string().url().optional(),
 });
 
 const LLMProviderConfigSchema = z.object({
@@ -32,7 +33,15 @@ const LLMProviderConfigSchema = z.object({
 const UpdateProviderSchema = z.object({
   apiKey: z.string().optional(),
   enabled: z.boolean().optional(),
-  baseUrl: z.string().url().optional(),
+  baseUrl: z.string().url().optional().or(z.literal('')),
+});
+
+const UpdateModelSchema = z.object({
+  baseUrl: z.string().url().optional().or(z.literal('')),
+  displayName: z.string().optional(),
+  inputCostPer1k: z.number().min(0).optional(),
+  outputCostPer1k: z.number().min(0).optional(),
+  maxTokens: z.number().int().min(1).optional(),
 });
 
 const AddModelSchema = z.object({

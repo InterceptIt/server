@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { 
   TraceService, 
   SpanService, 
+  SessionService,
   rabbitmqService,
   GraphService,
   getGraphCache,
@@ -110,6 +111,7 @@ traceRouter.post('/traces', async (req: Request, res: Response, next: NextFuncti
 const BatchSpanItemSchema = z.object({
   span_id: z.string(),
   trace_id: z.string(),
+  session_id: z.string().uuid().nullable().optional(),  // Session ID for grouping traces
   parent_span_id: z.string().nullable().optional(),
   depth: z.number().int().min(0).optional().default(0),  // SDK sends depth, maps to level
   name: z.string(),
@@ -215,14 +217,48 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
     const projectId = getProjectId(req);
     const traceService = new TraceService(projectId);
     const spanService = new SpanService(projectId);
+    const sessionService = new SessionService(projectId);
     
     const spans = parseResult.data;
     const traceIds = new Set<string>();
+    const sessionIds = new Set<string>();
     const createdTraces = new Set<string>();
+    const createdSessions = new Set<string>();
     
-    // Collect unique trace IDs
+    // Collect unique trace IDs and session IDs
     for (const span of spans) {
       traceIds.add(span.trace_id);
+      if (span.session_id) {
+        sessionIds.add(span.session_id);
+      }
+    }
+    
+    // Auto-create sessions that don't exist
+    for (const sessionId of sessionIds) {
+      try {
+        const existingSession = await sessionService.getById(sessionId);
+        if (!existingSession) {
+          await sessionService.create({
+            session_id: sessionId,
+            name: 'SDK Session',
+            metadata: {},
+          });
+          createdSessions.add(sessionId);
+          logger.debug({ sessionId }, 'Session auto-created from batch ingestion');
+        }
+      } catch {
+        // Session doesn't exist, create it
+        try {
+          await sessionService.create({
+            session_id: sessionId,
+            name: 'SDK Session',
+            metadata: {},
+          });
+          createdSessions.add(sessionId);
+        } catch (createErr) {
+          logger.debug({ sessionId, err: createErr }, 'Session creation failed (may already exist)');
+        }
+      }
     }
     
     // Create traces that don't exist
@@ -231,10 +267,11 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
         // Try to get the trace
         const existingTrace = await traceService.getById(traceId);
         if (!existingTrace) {
-          // Find the first span for this trace to get the name
+          // Find the first span for this trace to get the name and session_id
           const firstSpan = spans.find(s => s.trace_id === traceId && !s.parent_span_id);
           await traceService.create({
             trace_id: traceId,
+            session_id: firstSpan?.session_id || undefined,
             name: firstSpan?.name || 'SDK Trace',
             metadata: {},
             tags: [],
@@ -248,6 +285,7 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
         try {
           await traceService.create({
             trace_id: traceId,
+            session_id: firstSpan?.session_id || undefined,
             name: firstSpan?.name || 'SDK Trace',
             metadata: {},
             tags: [],
@@ -345,6 +383,7 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
       data: {
         processed,
         traces_created: createdTraces.size,
+        sessions_created: createdSessions.size,
       },
     });
   } catch (error) {

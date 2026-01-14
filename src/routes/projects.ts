@@ -130,7 +130,7 @@ projectsRouter.get('/projects', async (req: Request, res: Response, next: NextFu
         max(t.start_time) as last_activity
       FROM projects p
       LEFT JOIN traces t ON p.project_id = t.project_id AND t.start_time >= now() - INTERVAL 30 DAY
-      LEFT JOIN sessions s ON p.project_id = s.project_id AND s.start_time >= now() - INTERVAL 30 DAY
+      LEFT JOIN sessions s ON p.project_id = s.project_id AND s.started_at >= now() - INTERVAL 30 DAY
       WHERE ${conditions.join(' AND ')}
       GROUP BY p.project_id, p.name, p.display_name, p.description, p.owner_id, 
                p.team_members, p.settings, p.api_keys, p.status, p.created_at, p.updated_at
@@ -329,7 +329,7 @@ projectsRouter.get('/projects/:projectId', async (req: Request, res: Response, n
         min(t.start_time) as first_activity
       FROM projects p
       LEFT JOIN traces t ON p.project_id = t.project_id
-      LEFT JOIN sessions s ON p.project_id = s.session_id
+      LEFT JOIN sessions s ON p.project_id = s.project_id
       WHERE p.project_id = {projectId:UUID}
       GROUP BY p.project_id, p.name, p.display_name, p.description, p.owner_id, 
                p.team_members, p.settings, p.api_keys, p.status, p.created_at, p.updated_at

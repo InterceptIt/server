@@ -107,31 +107,40 @@ export class SessionService {
    * List sessions with filters
    */
   async list(queryParams: SessionQuery): Promise<{ sessions: Session[]; total: number }> {
-    const conditions: string[] = ['project_id = {project_id:UUID}'];
     const params: Record<string, unknown> = { project_id: this.projectId };
 
+    // Build conditions for count query (no table alias)
+    const countConditions: string[] = ['project_id = {project_id:UUID}'];
+    // Build conditions for data query (with s. table alias)
+    const dataConditions: string[] = ['s.project_id = {project_id:UUID}'];
+
     if (queryParams.user_id) {
-      conditions.push('user_id = {user_id:String}');
+      countConditions.push('user_id = {user_id:String}');
+      dataConditions.push('s.user_id = {user_id:String}');
       params['user_id'] = queryParams.user_id;
     }
 
     if (queryParams.start_time) {
-      conditions.push('started_at >= parseDateTimeBestEffort({start_time:String})');
+      countConditions.push('started_at >= parseDateTimeBestEffort({start_time:String})');
+      dataConditions.push('s.started_at >= parseDateTimeBestEffort({start_time:String})');
       params['start_time'] = queryParams.start_time;
     }
 
     if (queryParams.end_time) {
-      conditions.push('started_at <= parseDateTimeBestEffort({end_time:String})');
+      countConditions.push('started_at <= parseDateTimeBestEffort({end_time:String})');
+      dataConditions.push('s.started_at <= parseDateTimeBestEffort({end_time:String})');
       params['end_time'] = queryParams.end_time;
     }
 
-    const whereClause = conditions.join(' AND ');
+    const countWhereClause = countConditions.join(' AND ');
+    const dataWhereClause = dataConditions.join(' AND ');
+    
     // Use actual database column names
-    const orderColumn = queryParams.sort_by === 'started_at' ? 'started_at' : 'last_activity_at';
+    const orderColumn = queryParams.sort_by === 'started_at' ? 's.started_at' : 's.last_activity_at';
     const orderBy = `${orderColumn} ${queryParams.sort_order.toUpperCase()}`;
 
     // Get total count
-    const countSql = `SELECT count() as total FROM sessions FINAL WHERE ${whereClause}`;
+    const countSql = `SELECT count() as total FROM sessions FINAL WHERE ${countWhereClause}`;
     const countResult = await query<{ total: number }>(countSql, params);
     const total = countResult[0]?.total ?? 0;
 
@@ -139,16 +148,16 @@ export class SessionService {
     const dataSql = `
       SELECT 
         s.*,
-        countIf(t.trace_id IS NOT NULL) as actual_trace_count,
-        sumIf(t.total_tokens, t.trace_id IS NOT NULL) as actual_total_tokens,
-        sumIf(t.total_cost, t.trace_id IS NOT NULL) as actual_total_cost
+        count(t.trace_id) as actual_trace_count,
+        sum(t.total_tokens) as actual_total_tokens,
+        sum(t.total_cost) as actual_total_cost
       FROM sessions s FINAL
       LEFT JOIN traces t ON s.session_id = t.session_id AND s.project_id = t.project_id
-      WHERE ${whereClause.replace(/project_id/g, 's.project_id')}
+      WHERE ${dataWhereClause}
       GROUP BY s.session_id, s.project_id, s.user_id, s.name, s.started_at, 
                s.last_activity_at, s.trace_count, s.total_tokens, s.total_cost,
                s.context_tokens, s.metadata, s.created_at
-      ORDER BY ${orderBy.replace(/started_at|last_activity_at/g, (m) => `s.${m}`)}
+      ORDER BY ${orderBy}
       LIMIT {limit:UInt32}
       OFFSET {offset:UInt32}
     `;

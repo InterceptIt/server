@@ -57,6 +57,9 @@ llmProvidersRouter.get('/llm-providers', async (req: Request, res: Response, nex
     }
 
     const project = projects[0];
+    if (!project) {
+      throw ApiError.notFound('Project not found');
+    }
     const settings = project.settings ? JSON.parse(project.settings) : {};
     const providers = settings.llmProviders || getDefaultProviders();
 
@@ -94,6 +97,9 @@ llmProvidersRouter.patch('/llm-providers/:provider', async (req: Request, res: R
     }
 
     const project = projects[0];
+    if (!project) {
+      throw ApiError.notFound('Project not found');
+    }
     const settings = project.settings ? JSON.parse(project.settings) : {};
     const providers: any[] = settings.llmProviders || getDefaultProviders();
 
@@ -155,6 +161,9 @@ llmProvidersRouter.post('/llm-providers/:provider/models', async (req: Request, 
     }
 
     const project = projects[0];
+    if (!project) {
+      throw ApiError.notFound('Project not found');
+    }
     const settings = project.settings ? JSON.parse(project.settings) : {};
     const providers: any[] = settings.llmProviders || getDefaultProviders();
 
@@ -217,6 +226,9 @@ llmProvidersRouter.delete('/llm-providers/:provider/models/:modelId', async (req
     }
 
     const project = projects[0];
+    if (!project) {
+      throw ApiError.notFound('Project not found');
+    }
     const settings = project.settings ? JSON.parse(project.settings) : {};
     const providers: any[] = settings.llmProviders || getDefaultProviders();
 

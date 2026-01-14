@@ -225,23 +225,39 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
     const createdTraces = new Set<string>();
     const createdSessions = new Set<string>();
     
+    // Map to track which session each trace belongs to
+    const traceToSession = new Map<string, string>();
+    
     // Collect unique trace IDs and session IDs
     for (const span of spans) {
       traceIds.add(span.trace_id);
       if (span.session_id) {
         sessionIds.add(span.session_id);
+        traceToSession.set(span.trace_id, span.session_id);
       }
     }
     
-    // Auto-create sessions that don't exist
+    // Auto-create sessions for traces WITHOUT explicit session_id
+    // Each trace gets its own auto-session if not provided
+    for (const traceId of traceIds) {
+      if (!traceToSession.has(traceId)) {
+        // Generate auto-session ID based on trace_id (deterministic)
+        const autoSessionId = traceId; // Use trace_id as session_id for 1:1 mapping
+        sessionIds.add(autoSessionId);
+        traceToSession.set(traceId, autoSessionId);
+        logger.debug({ traceId, autoSessionId }, 'Auto-assigning session to trace');
+      }
+    }
+    
+    // Create all sessions (both explicit and auto-generated)
     for (const sessionId of sessionIds) {
       try {
         const existingSession = await sessionService.getById(sessionId);
         if (!existingSession) {
           await sessionService.create({
             session_id: sessionId,
-            name: 'SDK Session',
-            metadata: {},
+            name: 'Auto Session',
+            metadata: { auto_created: true },
           });
           createdSessions.add(sessionId);
           logger.debug({ sessionId }, 'Session auto-created from batch ingestion');
@@ -251,8 +267,8 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
         try {
           await sessionService.create({
             session_id: sessionId,
-            name: 'SDK Session',
-            metadata: {},
+            name: 'Auto Session',
+            metadata: { auto_created: true },
           });
           createdSessions.add(sessionId);
         } catch (createErr) {
@@ -267,11 +283,13 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
         // Try to get the trace
         const existingTrace = await traceService.getById(traceId);
         if (!existingTrace) {
-          // Find the first span for this trace to get the name and session_id
+          // Find the first span for this trace to get the name
           const firstSpan = spans.find(s => s.trace_id === traceId && !s.parent_span_id);
+          // Use explicit session_id or auto-generated one
+          const sessionId = traceToSession.get(traceId);
           await traceService.create({
             trace_id: traceId,
-            session_id: firstSpan?.session_id || undefined,
+            session_id: sessionId,
             name: firstSpan?.name || 'SDK Trace',
             metadata: {},
             tags: [],
@@ -282,10 +300,11 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
       } catch {
         // Trace doesn't exist, create it
         const firstSpan = spans.find(s => s.trace_id === traceId && !s.parent_span_id);
+        const sessionId = traceToSession.get(traceId);
         try {
           await traceService.create({
             trace_id: traceId,
-            session_id: firstSpan?.session_id || undefined,
+            session_id: sessionId,
             name: firstSpan?.name || 'SDK Trace',
             metadata: {},
             tags: [],

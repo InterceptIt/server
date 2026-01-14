@@ -1,5 +1,6 @@
 """
-Intercept SDK - Failure Handling Test (Async) with Sessions
+Intercept SDK - Failure Handling Test (Async)
+Sessions are now AUTO-CREATED by the server!
 """
 
 import asyncio
@@ -41,30 +42,29 @@ async def agent_flow(query: str):
 
 
 async def main():
-    print("❌ Failure Handling Test (Async) with Sessions\n")
+    print("❌ Failure Handling Test - AUTO SESSIONS\n")
+    print("No explicit session() needed - server creates them automatically!\n")
 
-    # Use a session to group traces
-    with intercept.session(user_id="test-user-001") as session_id:
-        print(f"📍 Session ID: {session_id}\n")
+    # Test 1: First trace (will get auto-session)
+    print("🤖 Test 1: LLM + Tool failure...")
+    try:
+        await agent_flow("Find users who signed up today")
+    except ConnectionError as e:
+        print(f"   Caught: {e}\n")
 
-        print("🤖 Test 1: LLM + Tool failure...")
-        try:
-            await agent_flow("Find users who signed up today")
-        except ConnectionError as e:
-            print(f"   Caught: {e}\n")
-
-        print("🤖 Test 2: Another failing operation in same session...")
-        try:
-            await agent_flow("Search for products")
-        except ConnectionError as e:
-            print(f"   Caught: {e}\n")
+    # Test 2: Second trace (will get its own auto-session)
+    print("🤖 Test 2: Another operation...")
+    try:
+        await agent_flow("Search for products")
+    except ConnectionError as e:
+        print(f"   Caught: {e}\n")
 
     print("💾 Flushing...")
     intercept.flush()
     intercept.shutdown()
-    
+
     print("\n✅ Done! Check dashboard:")
-    print("   → Sessions page should show 1 session with 2 traces")
+    print("   → Sessions page: 2 auto-created sessions (1 per trace)")
     print("   → Each trace: LLM span (success) + Tool span (error)")
 
 

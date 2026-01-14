@@ -9,7 +9,7 @@ import asyncio
 import intercept
 
 intercept.init(
-    api_key="int_e0cbd509-8130-4316-9f74-00b3f9a3b3a0_prod_56d90abb",
+    api_key="int_6176f0fc-bbec-4fb0-9ae1-c8a828b4aeaa_prod_7c764245",
     base_url="http://localhost:8080/api/v1",
     environment="development",
     debug=True,

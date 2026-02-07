@@ -306,11 +306,29 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
     // Track aggregated metrics per trace for updating trace records
     const traceMetrics: Map<string, { tokens: number; cost: number; spanCount: number; maxEndTime: Date | null; status: string }> = new Map();
     
+    // Helper: extract MCP fields from span metadata (SDK sends mcp.server.name, mcp.tool.name, etc.)
+    const getMcpFields = (type: string, metadata: Record<string, unknown> | undefined) => {
+      const meta = metadata ?? {};
+      const str = (key: string): string | undefined => {
+        const v = meta[key];
+        return typeof v === 'string' ? v : undefined;
+      };
+      if (!type || !type.startsWith('mcp')) return {};
+      return {
+        mcp_server_name: str('mcp.server.name'),
+        mcp_server_version: str('mcp.server.version'),
+        mcp_tool_name: type === 'mcp_tool' ? str('mcp.tool.name') : undefined,
+        mcp_resource_uri: type === 'mcp_resource' ? str('mcp.resource.uri') : undefined,
+        mcp_prompt_name: type === 'mcp_prompt' ? str('mcp.prompt.name') : undefined,
+      };
+    };
+
     // Process each span - use createComplete to insert with final values
     // This avoids ClickHouse async mutation issues with ALTER TABLE UPDATE
     let processed = 0;
     for (const spanData of spans) {
       try {
+        const mcpFields = getMcpFields(spanData.type, spanData.metadata as Record<string, unknown> | undefined);
         // Create the span with all final values in a single INSERT
         await spanService.createComplete(
           spanData.trace_id,
@@ -335,6 +353,7 @@ traceRouter.post('/traces/batch', async (req: Request, res: Response, next: Next
               message: spanData.error.message,
               stacktrace: spanData.error.stacktrace,
             } : undefined,
+            ...mcpFields,
           },
           spanData.depth  // Pass depth as level
         );

@@ -7,7 +7,7 @@ import {
   TraceQuery,
 } from '../domain/trace.js';
 import { logger } from '../lib/logger.js';
-import { toClickHouseDateTime } from '../lib/datetime.js';
+import { toClickHouseDateTime, fromClickHouseDateTime } from '../lib/datetime.js';
 
 /**
  * Trace Service - handles trace CRUD operations
@@ -299,8 +299,8 @@ export class TraceService {
       correlation_id: row['correlation_id'] ? String(row['correlation_id']) : null,
       name: String(row['name']),
       status: String(row['status']) as Trace['status'],
-      start_time: new Date(String(row['start_time'])),
-      end_time: row['end_time'] ? new Date(String(row['end_time'])) : null,
+      start_time: fromClickHouseDateTime(String(row['start_time'])),
+      end_time: row['end_time'] ? fromClickHouseDateTime(String(row['end_time'])) : null,
       duration_ms: Number(row['duration_ms']),
       total_tokens: Number(row['total_tokens']),
       total_cost: Number(row['total_cost']),
@@ -309,7 +309,7 @@ export class TraceService {
       tags: Array.isArray(row['tags']) ? row['tags'] as string[] : [],
       environment: String(row['environment']),
       release: row['release'] ? String(row['release']) : null,
-      created_at: new Date(String(row['created_at'])),
+      created_at: fromClickHouseDateTime(String(row['created_at'])),
     };
   }
 }

@@ -508,6 +508,7 @@ export class LLMAnalyticsService {
 
   /**
    * Get tool call statistics
+   * Includes both regular tools (from tool_calls JSON) and MCP tools
    */
   async getToolCallStats(
     startTime: string,
@@ -518,15 +519,17 @@ export class LLMAnalyticsService {
     avg_duration_ms: number;
     error_count: number;
     success_rate: number;
+    tool_type: 'tool' | 'mcp_tool';
   }>> {
-    // This query extracts tool call names from the tool_calls JSON array
-    const sql = `
+    // Query for regular tools (from tool_calls JSON array)
+    const regularToolsSql = `
       SELECT
         JSONExtractString(tool_call, 'name') as tool_name,
         count() as call_count,
         avg(duration_ms) as avg_duration_ms,
         countIf(status = 'error') as error_count,
-        (count() - countIf(status = 'error')) / count() * 100 as success_rate
+        (count() - countIf(status = 'error')) / count() * 100 as success_rate,
+        'tool' as tool_type
       FROM spans
       ARRAY JOIN JSONExtractArrayRaw(tool_calls) as tool_call
       WHERE 
@@ -535,6 +538,32 @@ export class LLMAnalyticsService {
         AND start_time <= parseDateTimeBestEffort({end_time:String})
         AND type = 'tool'
       GROUP BY tool_name
+    `;
+
+    // Query for MCP tools
+    const mcpToolsSql = `
+      SELECT
+        mcp_tool_name as tool_name,
+        count() as call_count,
+        avg(duration_ms) as avg_duration_ms,
+        countIf(status = 'error') as error_count,
+        (count() - countIf(status = 'error')) / count() * 100 as success_rate,
+        'mcp_tool' as tool_type
+      FROM spans
+      WHERE 
+        project_id = {project_id:UUID}
+        AND start_time >= parseDateTimeBestEffort({start_time:String})
+        AND start_time <= parseDateTimeBestEffort({end_time:String})
+        AND type = 'mcp_tool'
+        AND mcp_tool_name IS NOT NULL
+      GROUP BY tool_name
+    `;
+
+    // Combine both queries using UNION ALL
+    const sql = `
+      ${regularToolsSql}
+      UNION ALL
+      ${mcpToolsSql}
       ORDER BY call_count DESC
     `;
 
@@ -551,6 +580,7 @@ export class LLMAnalyticsService {
         avg_duration_ms: number;
         error_count: number;
         success_rate: number;
+        tool_type: string;
       }>(sql, params);
 
       return results.map((r) => ({
@@ -559,6 +589,7 @@ export class LLMAnalyticsService {
         avg_duration_ms: Number(r.avg_duration_ms),
         error_count: Number(r.error_count),
         success_rate: Number(r.success_rate),
+        tool_type: (r.tool_type === 'mcp_tool' ? 'mcp_tool' : 'tool') as 'tool' | 'mcp_tool',
       }));
     } catch (error) {
       logger.error({ error, startTime, endTime }, 'Failed to get tool call stats');

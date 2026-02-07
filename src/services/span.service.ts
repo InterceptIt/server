@@ -9,7 +9,7 @@ import {
 import { logger } from '../lib/logger.js';
 import { ApiError } from '../middleware/error.js';
 import { calculateCost } from './llm/pricing.service.js';
-import { toClickHouseDateTime } from '../lib/datetime.js';
+import { toClickHouseDateTime, fromClickHouseDateTime } from '../lib/datetime.js';
 
 /**
  * Maximum allowed span depth to prevent stack overflow
@@ -179,6 +179,12 @@ export class SpanService {
       total_tokens?: number;
       cost?: number;
       error?: { type: string; message: string; stacktrace?: string };
+      // MCP fields (from SDK metadata when type is mcp_tool, mcp_resource, mcp_prompt)
+      mcp_server_name?: string | null;
+      mcp_server_version?: string | null;
+      mcp_tool_name?: string | null;
+      mcp_resource_uri?: string | null;
+      mcp_prompt_name?: string | null;
     },
     level: number = 0
   ): Promise<Span> {
@@ -245,23 +251,23 @@ export class SpanService {
       error_message: data.error?.message ?? null,
       error_stack: data.error?.stacktrace ?? null,
       
-      // MCP fields
-      mcp_server_name: null,
-      mcp_server_version: null,
+      // MCP fields (from batch ingest when SDK sends type mcp_* and metadata mcp.server.name etc.)
+      mcp_server_name: data.mcp_server_name ?? null,
+      mcp_server_version: data.mcp_server_version ?? null,
       mcp_transport: null,
       mcp_operation: null,
       mcp_request_id: null,
-      mcp_tool_name: null,
+      mcp_tool_name: data.mcp_tool_name ?? null,
       mcp_tool_arguments: null,
       mcp_tool_result: null,
-      mcp_resource_uri: null,
+      mcp_resource_uri: data.mcp_resource_uri ?? null,
       mcp_resource_mime_type: null,
       mcp_resource_size_bytes: null,
       mcp_resource_cache_hit: null,
-      mcp_prompt_name: null,
+      mcp_prompt_name: data.mcp_prompt_name ?? null,
       mcp_prompt_arguments: null,
       mcp_error_code: null,
-      
+
       metadata: JSON.stringify(data.metadata ?? {}),
       created_at: toClickHouseDateTime(now),
     };
@@ -893,8 +899,8 @@ export class SpanService {
       name: String(row['name']),
       type: String(row['type']) as Span['type'],
       status: String(row['status']) as Span['status'],
-      start_time: new Date(String(row['start_time'])),
-      end_time: row['end_time'] ? new Date(String(row['end_time'])) : null,
+      start_time: fromClickHouseDateTime(String(row['start_time'])),
+      end_time: row['end_time'] ? fromClickHouseDateTime(String(row['end_time'])) : null,
       duration_ms: Number(row['duration_ms']),
       level: Number(row['level']),
       input: String(row['input'] ?? ''),
@@ -960,7 +966,7 @@ export class SpanService {
       mcp_error_code: row['mcp_error_code'] ? String(row['mcp_error_code']) : null,
       
       metadata: typeof row['metadata'] === 'string' ? JSON.parse(row['metadata']) : {},
-      created_at: new Date(String(row['created_at'])),
+      created_at: fromClickHouseDateTime(String(row['created_at'])),
     };
   }
 }

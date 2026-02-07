@@ -6,19 +6,10 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { MCPAnalyticsService } from '../services/mcp/mcp-analytics.service.js';
 import { ApiError } from '../middleware/error.js';
+import { getProjectId } from '../middleware/auth.js';
 
 const router = Router();
 const mcpAnalyticsService = new MCPAnalyticsService();
-
-// Default project ID for development
-const DEFAULT_PROJECT_ID = '00000000-0000-0000-0000-000000000001';
-
-/**
- * Helper to get project ID from request
- */
-function getProjectId(req: Request): string {
-  return (req.headers['x-project-id'] as string) || DEFAULT_PROJECT_ID;
-}
 
 /**
  * Helper to parse date range from query params
@@ -69,6 +60,39 @@ router.get('/analytics/mcp/overview', async (req: Request, res: Response, next: 
 
     const overview = await mcpAnalyticsService.getOverview(projectId, startTime, endTime);
     res.json(overview);
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /api/v1/analytics/mcp/usage:
+ *   get:
+ *     summary: Get MCP usage summary with tool calls, time patterns, and cost breakdown
+ *     tags: [MCP Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: start_time
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *       - in: query
+ *         name: end_time
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *     responses:
+ *       200:
+ *         description: MCP usage summary
+ */
+router.get('/analytics/mcp/usage', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const projectId = getProjectId(req);
+    const { startTime, endTime } = parseDateRange(req);
+
+    const usageSummary = await mcpAnalyticsService.getUsageSummary(projectId, startTime, endTime);
+    res.json(usageSummary);
   } catch (error) {
     next(error);
   }
@@ -276,9 +300,15 @@ router.get('/analytics/mcp/errors', async (req: Request, res: Response, next: Ne
     const projectId = getProjectId(req);
     const { startTime, endTime } = parseDateRange(req);
     const serverName = req.query.server_name as string | undefined;
+    const enhanced = req.query.enhanced === 'true';
 
-    const errors = await mcpAnalyticsService.getErrorAnalytics(projectId, startTime, endTime, serverName);
-    res.json({ errors });
+    if (enhanced) {
+      const errors = await mcpAnalyticsService.getEnhancedErrorAnalytics(projectId, startTime, endTime, serverName);
+      res.json(errors);
+    } else {
+      const errors = await mcpAnalyticsService.getErrorAnalytics(projectId, startTime, endTime, serverName);
+      res.json({ errors });
+    }
   } catch (error) {
     next(error);
   }
@@ -312,6 +342,43 @@ router.get('/mcp/servers', async (req: Request, res: Response, next: NextFunctio
 
     const servers = await mcpAnalyticsService.getServersList(projectId, startTime, endTime);
     res.json({ servers });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * @swagger
+ * /api/v1/mcp/servers/{server_name}:
+ *   get:
+ *     summary: Get full MCP server detail (info + tools + resources + prompts)
+ *     tags: [MCP]
+ *     parameters:
+ *       - in: path
+ *         name: server_name
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: start_time
+ *       - in: query
+ *         name: end_time
+ *     responses:
+ *       200:
+ *         description: Server detail with tools, resources, prompts
+ */
+router.get('/mcp/servers/:server_name', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const projectId = getProjectId(req);
+    const { startTime, endTime } = parseDateRange(req);
+    const serverName = req.params.server_name ? decodeURIComponent(req.params.server_name) : '';
+
+    if (!serverName) {
+      throw ApiError.badRequest('Server name is required');
+    }
+
+    const detail = await mcpAnalyticsService.getServerDetail(projectId, serverName, startTime, endTime);
+    res.json(detail);
   } catch (error) {
     next(error);
   }

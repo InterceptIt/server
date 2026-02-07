@@ -1,0 +1,3 @@
+# Install Intercept Python SDK from the repo (run from OSS root or adjust path)
+-e ../../python-sdk
+openai>=1.0.0

@@ -10,7 +10,7 @@ import {
 } from '../domain/session.js';
 import { Trace } from '../domain/trace.js';
 import { logger } from '../lib/logger.js';
-import { toClickHouseDateTime } from '../lib/datetime.js';
+import { toClickHouseDateTime, fromClickHouseDateTime } from '../lib/datetime.js';
 
 /**
  * Session Service - handles session CRUD operations
@@ -397,14 +397,14 @@ export class SessionService {
       project_id: String(row['project_id']),
       user_id: row['user_id'] ? String(row['user_id']) : null,
       name: row['name'] ? String(row['name']) : null,
-      started_at: new Date(String(row['started_at'] || row['created_at'])),
-      last_activity_at: new Date(String(row['last_activity_at'] || row['created_at'])),
+      started_at: fromClickHouseDateTime(String(row['started_at'] || row['created_at'])),
+      last_activity_at: fromClickHouseDateTime(String(row['last_activity_at'] || row['created_at'])),
       trace_count: Number(row['trace_count']),
       total_tokens: Number(row['total_tokens']),
       total_cost: Number(row['total_cost']),
       context_tokens: 0,
       metadata: typeof row['metadata'] === 'string' ? JSON.parse(row['metadata']) : row['metadata'] as Record<string, unknown>,
-      created_at: new Date(String(row['created_at'])),
+      created_at: fromClickHouseDateTime(String(row['created_at'])),
     };
   }
 
@@ -420,8 +420,8 @@ export class SessionService {
       correlation_id: row['correlation_id'] ? String(row['correlation_id']) : null,
       name: String(row['name']),
       status: String(row['status']) as Trace['status'],
-      start_time: new Date(String(row['start_time'])),
-      end_time: row['end_time'] ? new Date(String(row['end_time'])) : null,
+      start_time: fromClickHouseDateTime(String(row['start_time'])),
+      end_time: row['end_time'] ? fromClickHouseDateTime(String(row['end_time'])) : null,
       duration_ms: Number(row['duration_ms']),
       total_tokens: Number(row['total_tokens']),
       total_cost: Number(row['total_cost']),
@@ -430,7 +430,7 @@ export class SessionService {
       tags: Array.isArray(row['tags']) ? row['tags'] as string[] : [],
       environment: String(row['environment']),
       release: row['release'] ? String(row['release']) : null,
-      created_at: new Date(String(row['created_at'])),
+      created_at: fromClickHouseDateTime(String(row['created_at'])),
     };
   }
 }

@@ -42,6 +42,32 @@ export interface MCPOverview {
       mcp_prompt: number;
     };
   };
+  tool_usage: {
+    top_tools: Array<{
+      tool_name: string;
+      server_name: string;
+      invocations: number;
+      success_rate: number;
+      avg_duration_ms: number;
+    }>;
+    total_tool_calls: number;
+    unique_tools: number;
+  };
+  trends: {
+    daily_operations: Array<{
+      date: string;
+      tool_calls: number;
+      resource_accesses: number;
+      prompt_retrievals: number;
+    }>;
+  };
+  server_health: Array<{
+    server_name: string;
+    status: 'healthy' | 'degraded' | 'down';
+    success_rate: number;
+    total_operations: number;
+    last_seen: string;
+  }>;
 }
 
 /**
@@ -206,6 +232,82 @@ export class MCPAnalyticsService {
     const servers = serversResult[0] ?? { total_servers: 0, active_servers: 0 };
     const counts = countsResult[0] ?? { total_tools: 0, total_resources: 0, total_prompts: 0 };
 
+    // Get top tools
+    const topToolsSql = `
+      SELECT 
+        mcp_tool_name as tool_name,
+        mcp_server_name as server_name,
+        count() as invocations,
+        countIf(status = 'success') / count() as success_rate,
+        avg(duration_ms) as avg_duration_ms
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type = 'mcp_tool'
+        AND mcp_tool_name IS NOT NULL
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY tool_name, server_name
+      ORDER BY invocations DESC
+      LIMIT 10
+    `;
+
+    const topToolsResult = await query<{
+      tool_name: string;
+      server_name: string;
+      invocations: number;
+      success_rate: number;
+      avg_duration_ms: number;
+    }>(topToolsSql, { projectId, startTime, endTime });
+
+    // Get daily trends
+    const trendsSql = `
+      SELECT 
+        toDate(start_time) as date,
+        countIf(type = 'mcp_tool') as tool_calls,
+        countIf(type = 'mcp_resource') as resource_accesses,
+        countIf(type = 'mcp_prompt') as prompt_retrievals
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type IN ('mcp_tool', 'mcp_resource', 'mcp_prompt')
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY date
+      ORDER BY date
+    `;
+
+    const trendsResult = await query<{
+      date: string;
+      tool_calls: number;
+      resource_accesses: number;
+      prompt_retrievals: number;
+    }>(trendsSql, { projectId, startTime, endTime });
+
+    // Get server health
+    const serverHealthSql = `
+      SELECT 
+        mcp_server_name as server_name,
+        count() as total_operations,
+        countIf(status = 'success') / count() as success_rate,
+        max(start_time) as last_seen
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type IN ('mcp', 'mcp_tool', 'mcp_resource', 'mcp_prompt')
+        AND mcp_server_name IS NOT NULL
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY server_name
+    `;
+
+    const serverHealthResult = await query<{
+      server_name: string;
+      total_operations: number;
+      success_rate: number;
+      last_seen: string;
+    }>(serverHealthSql, { projectId, startTime, endTime });
+
+    // Calculate tool usage totals
+    const totalToolCalls = operationsByType['mcp_tool'] ?? 0;
+
     return {
       period: {
         start: startTime.toISOString(),
@@ -240,6 +342,43 @@ export class MCPAnalyticsService {
           mcp_prompt: costsByType['mcp_prompt'] ?? 0,
         },
       },
+      tool_usage: {
+        top_tools: topToolsResult.map(row => ({
+          tool_name: String(row.tool_name),
+          server_name: String(row.server_name),
+          invocations: Number(row.invocations),
+          success_rate: Number(row.success_rate),
+          avg_duration_ms: Number(row.avg_duration_ms),
+        })),
+        total_tool_calls: totalToolCalls,
+        unique_tools: Number(counts.total_tools),
+      },
+      trends: {
+        daily_operations: trendsResult.map(row => ({
+          date: String(row.date),
+          tool_calls: Number(row.tool_calls),
+          resource_accesses: Number(row.resource_accesses),
+          prompt_retrievals: Number(row.prompt_retrievals),
+        })),
+      },
+      server_health: serverHealthResult.map(row => {
+        const successRate = Number(row.success_rate);
+        let status: 'healthy' | 'degraded' | 'down';
+        if (successRate >= 0.95) {
+          status = 'healthy';
+        } else if (successRate >= 0.80) {
+          status = 'degraded';
+        } else {
+          status = 'down';
+        }
+        return {
+          server_name: String(row.server_name),
+          status,
+          success_rate: successRate,
+          total_operations: Number(row.total_operations),
+          last_seen: String(row.last_seen),
+        };
+      }),
     };
   }
 
@@ -565,6 +704,8 @@ export class MCPAnalyticsService {
     count: number;
     first_occurrence: string;
     last_occurrence: string;
+    error_rate: number;
+    impact_score: number;
   }>> {
     const serverFilter = serverName 
       ? 'AND mcp_server_name = {serverName:String}' 
@@ -601,15 +742,251 @@ export class MCPAnalyticsService {
       last_occurrence: string;
     }>(sql, { projectId, startTime, endTime, serverName });
 
-    return result.map(row => ({
-      server_name: String(row.server_name),
-      tool_name: row.tool_name ? String(row.tool_name) : null,
-      error_code: String(row.error_code),
-      error_message: String(row.error_message),
-      count: Number(row.count),
-      first_occurrence: String(row.first_occurrence),
-      last_occurrence: String(row.last_occurrence),
-    }));
+    // Get total operations for error rate calculation
+    const totalOpsSql = `
+      SELECT count() as total
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type IN ('mcp', 'mcp_tool', 'mcp_resource', 'mcp_prompt')
+        ${serverFilter}
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+    `;
+
+    const totalOpsResult = await query<{ total: number }>(totalOpsSql, { projectId, startTime, endTime, serverName });
+    const totalOps = Number(totalOpsResult[0]?.total ?? 1);
+
+    // Calculate impact score based on error count
+    const maxCount = Math.max(...result.map(r => Number(r.count)), 1);
+
+    return result.map(row => {
+      const count = Number(row.count);
+      const errorRate = totalOps > 0 ? (count / totalOps) * 100 : 0;
+      // Impact score: normalized count (0-100)
+      const impactScore = (count / maxCount) * 100;
+      
+      return {
+        server_name: String(row.server_name),
+        tool_name: row.tool_name ? String(row.tool_name) : null,
+        error_code: String(row.error_code),
+        error_message: String(row.error_message),
+        count,
+        first_occurrence: String(row.first_occurrence),
+        last_occurrence: String(row.last_occurrence),
+        error_rate: errorRate,
+        impact_score: impactScore,
+      };
+    });
+  }
+
+  /**
+   * Get enhanced error analytics with trends and breakdowns
+   */
+  async getEnhancedErrorAnalytics(
+    projectId: string,
+    startTime: Date,
+    endTime: Date,
+    serverName?: string
+  ): Promise<{
+    summary: {
+      total_errors: number;
+      unique_error_codes: number;
+      error_rate: number;
+      most_common_error: string | null;
+    };
+    by_tool: Array<{
+      tool_name: string;
+      server_name: string;
+      error_count: number;
+      error_rate: number;
+      total_calls: number;
+    }>;
+    by_server: Array<{
+      server_name: string;
+      error_count: number;
+      error_rate: number;
+      total_operations: number;
+    }>;
+    trends: Array<{
+      date: string;
+      error_count: number;
+      error_rate: number;
+    }>;
+    top_errors: Array<{
+      error_code: string;
+      count: number;
+      percentage: number;
+      affected_tools: number;
+    }>;
+  }> {
+    const serverFilter = serverName 
+      ? 'AND mcp_server_name = {serverName:String}' 
+      : '';
+
+    // Get error summary
+    const summarySql = `
+      SELECT 
+        countIf(status = 'error') as total_errors,
+        count(DISTINCT coalesce(mcp_error_code, error_type, 'UNKNOWN')) as unique_error_codes,
+        countIf(status = 'error') * 100.0 / count() as error_rate,
+        argMax(coalesce(mcp_error_code, error_type, 'UNKNOWN'), count()) as most_common_error
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type IN ('mcp', 'mcp_tool', 'mcp_resource', 'mcp_prompt')
+        ${serverFilter}
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+    `;
+
+    const summaryResult = await query<{
+      total_errors: number;
+      unique_error_codes: number;
+      error_rate: number;
+      most_common_error: string;
+    }>(summarySql, { projectId, startTime, endTime, serverName });
+
+    // Get errors by tool
+    const byToolSql = `
+      SELECT 
+        mcp_tool_name as tool_name,
+        mcp_server_name as server_name,
+        countIf(status = 'error') as error_count,
+        count() as total_calls,
+        countIf(status = 'error') * 100.0 / count() as error_rate
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type = 'mcp_tool'
+        AND mcp_tool_name IS NOT NULL
+        ${serverFilter}
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY tool_name, server_name
+      HAVING error_count > 0
+      ORDER BY error_count DESC
+      LIMIT 50
+    `;
+
+    const byToolResult = await query<{
+      tool_name: string;
+      server_name: string;
+      error_count: number;
+      total_calls: number;
+      error_rate: number;
+    }>(byToolSql, { projectId, startTime, endTime, serverName });
+
+    // Get errors by server
+    const byServerSql = `
+      SELECT 
+        mcp_server_name as server_name,
+        countIf(status = 'error') as error_count,
+        count() as total_operations,
+        countIf(status = 'error') * 100.0 / count() as error_rate
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type IN ('mcp', 'mcp_tool', 'mcp_resource', 'mcp_prompt')
+        AND mcp_server_name IS NOT NULL
+        ${serverFilter}
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY server_name
+      HAVING error_count > 0
+      ORDER BY error_count DESC
+    `;
+
+    const byServerResult = await query<{
+      server_name: string;
+      error_count: number;
+      total_operations: number;
+      error_rate: number;
+    }>(byServerSql, { projectId, startTime, endTime, serverName });
+
+    // Get error trends
+    const trendsSql = `
+      SELECT 
+        toDate(start_time) as date,
+        countIf(status = 'error') as error_count,
+        countIf(status = 'error') * 100.0 / count() as error_rate
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type IN ('mcp', 'mcp_tool', 'mcp_resource', 'mcp_prompt')
+        ${serverFilter}
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY date
+      ORDER BY date
+    `;
+
+    const trendsResult = await query<{
+      date: string;
+      error_count: number;
+      error_rate: number;
+    }>(trendsSql, { projectId, startTime, endTime, serverName });
+
+    // Get top errors
+    const topErrorsSql = `
+      SELECT 
+        coalesce(mcp_error_code, error_type, 'UNKNOWN') as error_code,
+        count() as count,
+        count(DISTINCT mcp_tool_name) as affected_tools
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type IN ('mcp', 'mcp_tool', 'mcp_resource', 'mcp_prompt')
+        AND status = 'error'
+        ${serverFilter}
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY error_code
+      ORDER BY count DESC
+      LIMIT 20
+    `;
+
+    const topErrorsResult = await query<{
+      error_code: string;
+      count: number;
+      affected_tools: number;
+    }>(topErrorsSql, { projectId, startTime, endTime, serverName });
+
+    const summary = summaryResult[0] ?? {
+      total_errors: 0,
+      unique_error_codes: 0,
+      error_rate: 0,
+      most_common_error: null,
+    };
+
+    const totalErrors = Number(summary.total_errors);
+
+    return {
+      summary: {
+        total_errors: Number(summary.total_errors),
+        unique_error_codes: Number(summary.unique_error_codes),
+        error_rate: Number(summary.error_rate),
+        most_common_error: summary.most_common_error || null,
+      },
+      by_tool: byToolResult.map(row => ({
+        tool_name: String(row.tool_name),
+        server_name: String(row.server_name),
+        error_count: Number(row.error_count),
+        error_rate: Number(row.error_rate),
+        total_calls: Number(row.total_calls),
+      })),
+      by_server: byServerResult.map(row => ({
+        server_name: String(row.server_name),
+        error_count: Number(row.error_count),
+        error_rate: Number(row.error_rate),
+        total_operations: Number(row.total_operations),
+      })),
+      trends: trendsResult.map(row => ({
+        date: String(row.date),
+        error_count: Number(row.error_count),
+        error_rate: Number(row.error_rate),
+      })),
+      top_errors: topErrorsResult.map(row => ({
+        error_code: String(row.error_code),
+        count: Number(row.count),
+        percentage: totalErrors > 0 ? (Number(row.count) / totalErrors) * 100 : 0,
+        affected_tools: Number(row.affected_tools),
+      })),
+    };
   }
 
   /**
@@ -670,6 +1047,103 @@ export class MCPAnalyticsService {
       total_cost: Number(row.total_cost),
       last_seen: String(row.last_seen),
     }));
+  }
+
+  /**
+   * Get full server detail (server info + tools + resources + prompts) for a single server by name.
+   * Returns data even when the server has 0 operations, so the UI can show the server and empty tabs.
+   */
+  async getServerDetail(
+    projectId: string,
+    serverName: string,
+    startTime: Date,
+    endTime: Date
+  ): Promise<{
+    server: {
+      server_name: string;
+      version: string | null;
+      transport: string | null;
+      operation_count: number;
+      success_rate: number;
+      avg_latency_ms: number;
+      total_cost: number;
+      last_seen: string;
+    };
+    tools: Array<{
+      tool_name: string;
+      invocation_count: number;
+      success_rate: number;
+      avg_latency_ms: number;
+      total_cost: number;
+    }>;
+    resources: Array<{
+      resource_uri: string;
+      access_count: number;
+      cache_hit_rate: number;
+      total_bytes: number;
+      avg_latency_ms: number;
+    }>;
+    prompts: Array<{
+      prompt_name: string;
+      usage_count: number;
+      success_rate: number;
+      avg_latency_ms: number;
+    }>;
+  }> {
+    const [tools, resources, prompts] = await Promise.all([
+      this.getServerTools(projectId, serverName, startTime, endTime),
+      this.getServerResources(projectId, serverName, startTime, endTime),
+      this.getServerPrompts(projectId, serverName, startTime, endTime),
+    ]);
+
+    const serverAggSql = `
+      SELECT 
+        mcp_server_name as server_name,
+        any(mcp_server_version) as version,
+        any(mcp_transport) as transport,
+        count() as operation_count,
+        countIf(status = 'success') / count() as success_rate,
+        avg(duration_ms) as avg_latency_ms,
+        sum(cost) as total_cost,
+        max(start_time) as last_seen
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type IN ('mcp', 'mcp_tool', 'mcp_resource', 'mcp_prompt')
+        AND mcp_server_name = {serverName:String}
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY server_name
+      LIMIT 1
+    `;
+    const serverRows = await query<{
+      server_name: string;
+      version: string | null;
+      transport: string | null;
+      operation_count: number;
+      success_rate: number;
+      avg_latency_ms: number;
+      total_cost: number;
+      last_seen: string;
+    }>(serverAggSql, { projectId, serverName, startTime, endTime });
+
+    const row = serverRows[0];
+    const server = {
+      server_name: serverName,
+      version: row?.version ? String(row.version) : null,
+      transport: row?.transport ? String(row.transport) : null,
+      operation_count: row ? Number(row.operation_count) : 0,
+      success_rate: row ? Number(row.success_rate) : 0,
+      avg_latency_ms: row ? Number(row.avg_latency_ms) : 0,
+      total_cost: row ? Number(row.total_cost) : 0,
+      last_seen: row ? String(row.last_seen) : new Date().toISOString(),
+    };
+
+    return {
+      server,
+      tools,
+      resources: resources.map((r) => ({ ...r, server_name: serverName })),
+      prompts: prompts.map((p) => ({ ...p, server_name: serverName })),
+    };
   }
 
   /**
@@ -816,5 +1290,248 @@ export class MCPAnalyticsService {
       success_rate: Number(row.success_rate),
       avg_latency_ms: Number(row.avg_latency_ms),
     }));
+  }
+
+  /**
+   * Get MCP usage summary
+   */
+  async getUsageSummary(
+    projectId: string,
+    startTime: Date,
+    endTime: Date
+  ): Promise<{
+    period: {
+      start: string;
+      end: string;
+    };
+    tool_calls: {
+      total: number;
+      by_server: Array<{
+        server_name: string;
+        count: number;
+        cost: number;
+      }>;
+      by_tool: Array<{
+        tool_name: string;
+        server_name: string;
+        count: number;
+        cost: number;
+      }>;
+    };
+    time_patterns: {
+      hourly: Array<{
+        hour: number;
+        tool_calls: number;
+        resource_accesses: number;
+        prompt_retrievals: number;
+      }>;
+      daily: Array<{
+        date: string;
+        tool_calls: number;
+        resource_accesses: number;
+        prompt_retrievals: number;
+      }>;
+    };
+    cost_breakdown: {
+      by_tool: Array<{
+        tool_name: string;
+        server_name: string;
+        cost: number;
+        percentage: number;
+      }>;
+      by_server: Array<{
+        server_name: string;
+        cost: number;
+        percentage: number;
+      }>;
+    };
+  }> {
+    // Get tool calls by server
+    const toolCallsByServerSql = `
+      SELECT 
+        mcp_server_name as server_name,
+        count() as count,
+        sum(cost) as cost
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type = 'mcp_tool'
+        AND mcp_server_name IS NOT NULL
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY server_name
+      ORDER BY count DESC
+    `;
+
+    const toolCallsByServerResult = await query<{
+      server_name: string;
+      count: number;
+      cost: number;
+    }>(toolCallsByServerSql, { projectId, startTime, endTime });
+
+    // Get tool calls by tool
+    const toolCallsByToolSql = `
+      SELECT 
+        mcp_tool_name as tool_name,
+        mcp_server_name as server_name,
+        count() as count,
+        sum(cost) as cost
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type = 'mcp_tool'
+        AND mcp_tool_name IS NOT NULL
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY tool_name, server_name
+      ORDER BY count DESC
+      LIMIT 50
+    `;
+
+    const toolCallsByToolResult = await query<{
+      tool_name: string;
+      server_name: string;
+      count: number;
+      cost: number;
+    }>(toolCallsByToolSql, { projectId, startTime, endTime });
+
+    // Get hourly patterns
+    const hourlyPatternsSql = `
+      SELECT 
+        toHour(start_time) as hour,
+        countIf(type = 'mcp_tool') as tool_calls,
+        countIf(type = 'mcp_resource') as resource_accesses,
+        countIf(type = 'mcp_prompt') as prompt_retrievals
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type IN ('mcp_tool', 'mcp_resource', 'mcp_prompt')
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY hour
+      ORDER BY hour
+    `;
+
+    const hourlyPatternsResult = await query<{
+      hour: number;
+      tool_calls: number;
+      resource_accesses: number;
+      prompt_retrievals: number;
+    }>(hourlyPatternsSql, { projectId, startTime, endTime });
+
+    // Get daily patterns
+    const dailyPatternsSql = `
+      SELECT 
+        toDate(start_time) as date,
+        countIf(type = 'mcp_tool') as tool_calls,
+        countIf(type = 'mcp_resource') as resource_accesses,
+        countIf(type = 'mcp_prompt') as prompt_retrievals
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type IN ('mcp_tool', 'mcp_resource', 'mcp_prompt')
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY date
+      ORDER BY date
+    `;
+
+    const dailyPatternsResult = await query<{
+      date: string;
+      tool_calls: number;
+      resource_accesses: number;
+      prompt_retrievals: number;
+    }>(dailyPatternsSql, { projectId, startTime, endTime });
+
+    // Get cost breakdown by tool
+    const costByToolSql = `
+      SELECT 
+        mcp_tool_name as tool_name,
+        mcp_server_name as server_name,
+        sum(cost) as cost
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type = 'mcp_tool'
+        AND mcp_tool_name IS NOT NULL
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY tool_name, server_name
+      ORDER BY cost DESC
+      LIMIT 50
+    `;
+
+    const costByToolResult = await query<{
+      tool_name: string;
+      server_name: string;
+      cost: number;
+    }>(costByToolSql, { projectId, startTime, endTime });
+
+    // Get cost breakdown by server
+    const costByServerSql = `
+      SELECT 
+        mcp_server_name as server_name,
+        sum(cost) as cost
+      FROM spans
+      WHERE project_id = {projectId:UUID}
+        AND type IN ('mcp_tool', 'mcp_resource', 'mcp_prompt')
+        AND mcp_server_name IS NOT NULL
+        AND start_time >= {startTime:DateTime64}
+        AND start_time <= {endTime:DateTime64}
+      GROUP BY server_name
+      ORDER BY cost DESC
+    `;
+
+    const costByServerResult = await query<{
+      server_name: string;
+      cost: number;
+    }>(costByServerSql, { projectId, startTime, endTime });
+
+    // Calculate totals
+    const totalToolCalls = toolCallsByServerResult.reduce((sum, row) => sum + Number(row.count), 0);
+    const totalCost = costByServerResult.reduce((sum, row) => sum + Number(row.cost), 0);
+
+    return {
+      period: {
+        start: startTime.toISOString(),
+        end: endTime.toISOString(),
+      },
+      tool_calls: {
+        total: totalToolCalls,
+        by_server: toolCallsByServerResult.map(row => ({
+          server_name: String(row.server_name),
+          count: Number(row.count),
+          cost: Number(row.cost),
+        })),
+        by_tool: toolCallsByToolResult.map(row => ({
+          tool_name: String(row.tool_name),
+          server_name: String(row.server_name),
+          count: Number(row.count),
+          cost: Number(row.cost),
+        })),
+      },
+      time_patterns: {
+        hourly: hourlyPatternsResult.map(row => ({
+          hour: Number(row.hour),
+          tool_calls: Number(row.tool_calls),
+          resource_accesses: Number(row.resource_accesses),
+          prompt_retrievals: Number(row.prompt_retrievals),
+        })),
+        daily: dailyPatternsResult.map(row => ({
+          date: String(row.date),
+          tool_calls: Number(row.tool_calls),
+          resource_accesses: Number(row.resource_accesses),
+          prompt_retrievals: Number(row.prompt_retrievals),
+        })),
+      },
+      cost_breakdown: {
+        by_tool: costByToolResult.map(row => ({
+          tool_name: String(row.tool_name),
+          server_name: String(row.server_name),
+          cost: Number(row.cost),
+          percentage: totalCost > 0 ? (Number(row.cost) / totalCost) * 100 : 0,
+        })),
+        by_server: costByServerResult.map(row => ({
+          server_name: String(row.server_name),
+          cost: Number(row.cost),
+          percentage: totalCost > 0 ? (Number(row.cost) / totalCost) * 100 : 0,
+        })),
+      },
+    };
   }
 }

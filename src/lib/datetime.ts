@@ -36,6 +36,23 @@ export function nowClickHouse(): string {
   return toClickHouseDateTime(new Date());
 }
 
+/**
+ * Parse a ClickHouse datetime string as UTC.
+ * ClickHouse returns "YYYY-MM-DD HH:MM:SS.sss..." with no timezone; we store UTC.
+ * JavaScript's new Date("...") parses that as local time, which breaks "Started X ago" and duration.
+ * @param str - Value from ClickHouse (e.g. "2025-02-05 12:00:00.123000000")
+ * @returns Date interpreted as UTC
+ */
+export function fromClickHouseDateTime(str: string): Date {
+  if (!str || typeof str !== 'string') return new Date(NaN);
+  const s = str.trim();
+  // Already has Z or timezone offset → use as-is
+  if (s.endsWith('Z') || /[+-]\d{2}:?\d{2}$/.test(s)) return new Date(s);
+  // "YYYY-MM-DD HH:MM:SS..." → treat as UTC
+  const iso = s.replace(' ', 'T') + 'Z';
+  return new Date(iso);
+}
+
 
 
 
